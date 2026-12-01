@@ -13,6 +13,7 @@ import type {
   Budget,
   Decision,
   DecisionOutcome,
+  Debt,
   FinanceState,
   Goal,
   IncomeOpportunity,
@@ -130,6 +131,7 @@ const defaultState: FinanceState = {
   inbox: [],
   decisions: [],
   allocations: [],
+  debts: [],
   personalOS: createDefaultPersonalOS(),
 };
 
@@ -956,6 +958,20 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         })),
       removeDecision: (id) =>
         setState((s) => ({ ...s, decisions: s.decisions.filter((d) => d.id !== id) })),
+      addDebt: (debt) =>
+        setState((s) => {
+          const now = new Date().toISOString();
+          return { ...s, debts: [...(s.debts ?? []), { ...debt, id: uid(), createdAt: now, updatedAt: now }] };
+        }),
+      updateDebt: (id, patch) =>
+        setState((s) => ({
+          ...s,
+          debts: (s.debts ?? []).map((debt) => debt.id === id
+            ? { ...debt, ...patch, balance: patch.balance === undefined ? debt.balance : Math.max(0, patch.balance), updatedAt: new Date().toISOString() }
+            : debt),
+        })),
+      removeDebt: (id) =>
+        setState((s) => ({ ...s, debts: (s.debts ?? []).filter((debt) => debt.id !== id) })),
       resetFinancialData: () =>
         setState((s) => ({
           ...defaultState,
