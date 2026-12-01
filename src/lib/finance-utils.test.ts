@@ -101,6 +101,40 @@ describe("computeMetrics", () => {
     expect(m.netWorth).toBe(15_000);
   });
 
+  it("converts foreign-currency balances and transactions into the profile currency", () => {
+    const state = makeState({
+      profile: {
+        ...makeState().profile,
+        exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } },
+      },
+      accounts: [
+        makeAccount({ id: "kes", balance: 1_000, currency: "KSh" }),
+        makeAccount({ id: "usd", balance: 100, currency: "USD" }),
+        makeAccount({ id: "usd-investment", type: "investment", balance: 50, currency: "USD" }),
+      ],
+      transactions: [
+        makeTx({ id: "usd-income", type: "income", accountId: "usd", amount: 10, date: thisMonth(1) }),
+        makeTx({ id: "usd-expense", type: "expense", accountId: "usd", amount: 2, date: thisMonth(1) }),
+      ],
+    });
+
+    const metrics = computeMetrics(state);
+    expect(metrics.availableCash).toBe(14_000);
+    expect(metrics.netWorth).toBe(20_500);
+    expect(metrics.monthIncome).toBe(1_300);
+    expect(metrics.monthExpenses).toBe(260);
+    expect(metrics.missingFxCurrencies).toEqual([]);
+  });
+
+  it("flags currencies without a current exchange rate instead of silently treating them as base currency", () => {
+    const state = makeState({
+      accounts: [makeAccount({ balance: 100, currency: "USD" })],
+    });
+    const metrics = computeMetrics(state);
+    expect(metrics.availableCash).toBe(0);
+    expect(metrics.missingFxCurrencies).toEqual(["USD"]);
+  });
+
   it("subtracts profile debt from net worth", () => {
     const state = makeState({
       accounts: [makeAccount({ balance: 10_000 })],
@@ -489,7 +523,7 @@ describe("computePipelineMetrics", () => {
       ],
     });
     const m = computePipelineMetrics(state);
-    expect(m.expected).toBe(1000 + 2000); // idea + confirmed (paid is "collected", not "expected")
+    expect(m.expected).toBe(2_100); // probability-weighted idea + confirmed (paid is "collected", not "expected")
     expect(m.confirmed).toBe(2000);
     expect(m.collected).toBe(3000);
     expect(m.lost).toBe(500);
@@ -529,6 +563,23 @@ describe("computeInvestmentSummary", () => {
     expect(summary.totalInvested).toBe(10_000);
     // (8000*10 + 2000*20) / 10000 = 12
     expect(summary.weightedAvgReturn).toBeCloseTo(12, 5);
+  });
+
+  it("converts investment balances and projections to the profile currency", () => {
+    const state = makeState({
+      profile: {
+        ...makeState().profile,
+        exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } },
+      },
+      accounts: [
+        makeAccount({ id: "kes-investment", type: "investment", balance: 10_000, currency: "KSh", expectedAnnualReturn: 10 }),
+        makeAccount({ id: "usd-investment", type: "investment", balance: 100, currency: "USD", expectedAnnualReturn: 20 }),
+      ],
+    });
+    const summary = computeInvestmentSummary(state);
+    expect(summary.totalInvested).toBe(23_000);
+    expect(summary.weightedAvgReturn).toBeCloseTo((10_000 * 10 + 13_000 * 20) / 23_000, 5);
+    expect(summary.missingFxCurrencies).toEqual([]);
   });
 
   it("returns a zero weighted average return when there are no investment accounts", () => {
