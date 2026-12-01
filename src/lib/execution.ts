@@ -123,7 +123,7 @@ export function calculateChallengeStats(
     completionRate,
     currentStreak,
     longestStreak,
-    failed: rule === "restart" && missedDays > 0,
+    failed: rule === "restart" && missedDays + partialDays > 0,
     finished: elapsedDays === duration && completedDays === duration,
   };
 }
