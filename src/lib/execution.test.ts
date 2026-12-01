@@ -31,6 +31,20 @@ describe("execution date and consistency calculations", () => {
     expect(stats.completionRate).toBe(50);
   });
 
+  it("marks a challenge expired when its final day has passed without full completion", () => {
+    const stats = calculateChallengeStats({
+      duration: 2,
+      startDate: "2026-12-01",
+      checkIns: [
+        { id: "1", date: "2026-12-01", commitmentIds: ["a"], status: "completed", createdAt: "" },
+      ],
+    }, "2026-12-04");
+
+    expect(stats.expired).toBe(true);
+    expect(stats.finished).toBe(false);
+    expect(stats.daysRemaining).toBe(0);
+  });
+
   it("fails a restart-rule challenge after a partial day", () => {
     const stats = calculateChallengeStats({
       duration: 3,
@@ -66,6 +80,15 @@ describe("execution date and consistency calculations", () => {
     const routine = { id: "r2", title: "Walk", cadence: "Weekdays", time: "" };
     expect(isRoutineDueOnDate(routine, "2026-12-05", [])).toBe(false);
     expect(isRoutineDueOnDate(routine, "2026-12-04", [])).toBe(true);
+  });
+
+  it("breaks a routine streak when today is explicitly skipped", () => {
+    const routine = { id: "r5", title: "Read", cadence: "Daily", time: "" };
+    const checkIns = [
+      { id: "1", routineId: "r5", date: "2026-12-03", status: "completed" as const },
+      { id: "2", routineId: "r5", date: "2026-12-04", status: "skipped" as const },
+    ];
+    expect(calculateRoutineStreak(checkIns, routine, "2026-12-04")).toBe(0);
   });
 
   it("uses selected weekdays for custom routines", () => {
