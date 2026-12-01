@@ -40,8 +40,14 @@ function Home() {
   const dueTasks = data.tasks.filter((task) => task.status !== "cancelled" && task.dueDate === today);
   const overdueTasks = data.tasks.filter((task) => !task.done && task.status !== "cancelled" && task.dueDate && task.dueDate < today);
   const completedTasks = dueTasks.filter((task) => task.done).length;
+  const completedRoutineIdsToday = new Set(
+    data.routineCheckIns
+      .filter((item) => item.date === today && item.status === "completed")
+      .map((item) => item.routineId),
+  );
   const dueRoutines = data.routines.filter((routine) =>
-    routine.active !== false && isRoutineDueOnDate(routine, today, data.routineCheckIns),
+    routine.active !== false &&
+    (isRoutineDueOnDate(routine, today, data.routineCheckIns) || completedRoutineIdsToday.has(routine.id)),
   );
   const completedRoutines = dueRoutines.filter((routine) =>
     data.routineCheckIns.some((item) =>
@@ -56,7 +62,9 @@ function Home() {
     ? "Completed"
     : challengeStats.failed
       ? "Failed"
-      : data.challenge.active
+      : challengeStats.expired
+        ? "Ended"
+        : data.challenge.active
         ? "Active"
         : data.challenge.checkIns.length
           ? "Paused"
@@ -156,13 +164,13 @@ function Home() {
               </div>
               <div className="relative mt-6 flex items-end justify-between">
                 <div>
-                  <div className="font-display text-2xl font-semibold">{data.challenge.active ? `${challengeStats.completedDays}/${data.challenge.duration} days` : challengeStatus}</div>
-                  <p className="mt-2 text-xs text-white/65">{data.challenge.active ? `${challengeStats.currentStreak} day current streak · ${challengeStats.longestStreak} best` : "Your personal consistency challenge"}</p>
+                  <div className="font-display text-2xl font-semibold">{data.challenge.active && !challengeStats.expired ? `${challengeStats.completedDays}/${data.challenge.duration} days` : challengeStatus}</div>
+                  <p className="mt-2 text-xs text-white/65">{challengeStats.expired ? "The challenge period has ended." : data.challenge.active ? `${challengeStats.currentStreak} day current streak · ${challengeStats.longestStreak} best` : "Your personal consistency challenge"}</p>
                 </div>
                 <div className="flex h-14 w-14 items-center justify-center rounded-full border-[5px] border-white/15 text-sm font-semibold text-white/80">{challengeStats.completionRate}%</div>
               </div>
               <div className="relative mt-5 h-2 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-emerald-200 transition-all" style={{ width: `${challengeStats.completionRate}%` }} /></div>
-              <Link to="/plan" className="relative mt-5 inline-flex items-center gap-1.5 rounded-lg text-xs font-semibold text-emerald-100 transition hover:translate-x-1 hover:text-white">{data.challenge.active ? "Record today's check-in" : "Configure challenge"} <ArrowRight className="h-3 w-3" /></Link>
+              <Link to="/plan" className="relative mt-5 inline-flex items-center gap-1.5 rounded-lg text-xs font-semibold text-emerald-100 transition hover:translate-x-1 hover:text-white">{challengeStats.expired || challengeStats.failed ? "Review challenge" : data.challenge.active ? "Record today's check-in" : "Configure challenge"} <ArrowRight className="h-3 w-3" /></Link>
             </div>
 
             <div className="rounded-[24px] border border-border/80 bg-surface-elevated p-5 shadow-soft md:p-6">
