@@ -4,7 +4,7 @@ import { AppShell } from "@/components/AppShell";
 import { SectionHeader } from "@/components/finance-cards";
 import { usePersonalOS, makeId, type PlanTask, type Routine, type PersonalOSData } from "@/lib/personal-os-store";
 import { useFinance } from "@/lib/finance-store";
-import { calculateChallengeStats, calculateRoutineStreak, getDateKey, isRoutineDueOnDate } from "@/lib/execution";
+import { addDaysToDateKey, calculateChallengeStats, calculateRoutineStreak, getDateKey, isRoutineDueOnDate } from "@/lib/execution";
 import { CalendarDays, CheckSquare, Repeat2, Timer, ShieldCheck, Plus, Trash2, RefreshCw, Pencil, X, Check } from "lucide-react";
 import { toast } from "sonner";
 
@@ -187,9 +187,9 @@ function Plan() {
     if (a.done !== b.done) return Number(a.done) - Number(b.done);
     return (a.dueDate || "9999-12-31").localeCompare(b.dueDate || "9999-12-31");
   });
-  const dueToday = data.tasks.filter((task) => task.dueDate === today);
+  const dueToday = data.tasks.filter((task) => task.status !== "cancelled" && task.dueDate === today);
   const completedToday = dueToday.filter((task) => task.done).length;
-  const overdue = data.tasks.filter((task) => !task.done && task.dueDate && task.dueDate < today).length;
+  const overdue = data.tasks.filter((task) => !task.done && task.status !== "cancelled" && task.dueDate && task.dueDate < today).length;
   const dueRoutines = data.routines.filter((routine) => routine.active !== false && isRoutineDueOnDate(routine, today, data.routineCheckIns));
   const completedRoutinesToday = dueRoutines.filter((routine) => data.routineCheckIns.some((item) => item.routineId === routine.id && item.date === today && item.status === "completed")).length;
   const challengeStats = calculateChallengeStats(data.challenge, today);
@@ -249,6 +249,26 @@ function Plan() {
       status: done ? "completed" : "open",
       completedAt: done ? new Date().toISOString() : undefined,
     });
+  }
+
+  function updateTaskStatus(task: PlanTask, status: NonNullable<PlanTask["status"]>) {
+    patchTask(task.id, {
+      status,
+      done: status === "completed",
+      completedAt: status === "completed" ? new Date().toISOString() : undefined,
+    });
+  }
+
+  function deferTask(task: PlanTask) {
+    const nextDate = addDaysToDateKey(task.dueDate || today, 1);
+    patchTask(task.id, {
+      dueDate: nextDate,
+      deferredUntil: nextDate,
+      done: false,
+      status: "open",
+      completedAt: undefined,
+    });
+    toast.success(`Task deferred to ${nextDate}.`);
   }
 
   function addRoutine() {
@@ -405,16 +425,20 @@ function Plan() {
                   <button aria-label={`Delete ${task.title}`} onClick={() => update({ tasks: data.tasks.filter((item) => item.id !== task.id) })} className="text-muted-foreground hover:text-coral"><Trash2 className="h-4 w-4" /></button>
                 </div>
                 {task.description !== undefined && <textarea aria-label={`Details for ${task.title}`} className="mt-2 min-h-10 w-full rounded-lg bg-surface px-2.5 py-2 text-xs outline-none" placeholder="Add details…" value={task.description} onChange={(e) => patchTask(task.id, { description: e.target.value })} />}
-                <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                <div className="mt-2 grid gap-2 sm:grid-cols-4">
                   <input aria-label={`Due date for ${task.title}`} type="date" className="min-w-0 rounded-lg border border-input bg-surface px-2 py-2 text-xs" value={task.dueDate} onChange={(e) => patchTask(task.id, { dueDate: e.target.value })} />
                   <select aria-label={`Priority for ${task.title}`} className="rounded-lg border border-input bg-surface px-2 py-2 text-xs" value={task.priority} onChange={(e) => patchTask(task.id, { priority: e.target.value as PlanTask["priority"] })}><option>Low</option><option>Normal</option><option>High</option></select>
+                  <select aria-label={`Status for ${task.title}`} className="min-w-0 rounded-lg border border-input bg-surface px-2 py-2 text-xs" value={task.status ?? (task.done ? "completed" : "open")} onChange={(e) => updateTaskStatus(task, e.target.value as NonNullable<PlanTask["status"]>)}>
+                    <option value="open">Open</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option>
+                  </select>
                   <select aria-label={`Linked goal for ${task.title}`} className="min-w-0 rounded-lg border border-input bg-surface px-2 py-2 text-xs" value={task.goalId ?? ""} onChange={(e) => patchTask(task.id, { goalId: e.target.value || undefined })}>
                     <option value="">No linked goal</option>
                     {personalGoals.map((goal) => <option key={goal.id} value={goal.id}>{goal.name}</option>)}
                   </select>
                 </div>
-                <div className="mt-1 text-[10px] text-muted-foreground">
-                  {task.done ? `Completed ${task.completedAt ? new Date(task.completedAt).toLocaleString() : ""}` : task.dueDate && task.dueDate < today ? "Overdue" : task.dueDate === today ? "Due today" : "Open"}
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                  <span>{task.done ? `Completed ${task.completedAt ? new Date(task.completedAt).toLocaleString() : ""}` : task.status === "cancelled" ? "Cancelled" : task.dueDate && task.dueDate < today ? "Overdue" : task.dueDate === today ? "Due today" : "Open"}</span>
+                  {!task.done && task.status !== "cancelled" && <button onClick={() => deferTask(task)} className="font-semibold text-sage hover:underline">Defer 1 day</button>}
                 </div>
               </article>
             ))}
