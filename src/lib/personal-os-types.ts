@@ -113,6 +113,13 @@ function mergeByIdPreferPrimary<T extends { id: string }>(primary: T[], secondar
   return Array.from(items.values());
 }
 
+function mergeByKeyPreferPrimary<T>(primary: T[], secondary: T[], key: (item: T) => string): T[] {
+  const items = new Map<string, T>();
+  for (const item of secondary) items.set(key(item), item);
+  for (const item of primary) items.set(key(item), item);
+  return Array.from(items.values());
+}
+
 /**
  * One-time, non-destructive migration from the former browser-only PersonalOS
  * store. Existing account data wins on ID collisions; legacy-only records are
@@ -139,12 +146,12 @@ export function mergeLegacyPersonalOS(current: PersonalOSData, legacy: Partial<P
     focusTarget: old.focusTarget ?? current.focusTarget,
     tasks: mergeByIdPreferPrimary(current.tasks, old.tasks),
     routines: mergeByIdPreferPrimary(current.routines, old.routines),
-    routineCheckIns: mergeByIdPreferPrimary(current.routineCheckIns ?? [], old.routineCheckIns ?? []),
+    routineCheckIns: mergeByKeyPreferPrimary(current.routineCheckIns ?? [], old.routineCheckIns ?? [], (item) => `${item.routineId}:${item.date}`),
     challenge: {
       ...current.challenge,
       ...old.challenge,
       commitments: mergeByIdPreferPrimary(current.challenge.commitments, old.challenge.commitments),
-      checkIns: mergeByIdPreferPrimary(current.challenge.checkIns ?? [], old.challenge.checkIns ?? []),
+      checkIns: mergeByKeyPreferPrimary(current.challenge.checkIns ?? [], old.challenge.checkIns ?? [], (item) => item.date),
     },
     calendar: { ...current.calendar, ...old.calendar },
     growth: {
