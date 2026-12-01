@@ -214,7 +214,7 @@ function accountDelta(tx: Pick<Transaction, "type" | "amount">) {
       : 0;
 }
 
-function applyTxToAccounts(accounts: Account[], tx: Transaction): Account[] {
+export function applyTxToAccounts(accounts: Account[], tx: Transaction): Account[] {
   return accounts.map((a) => {
     if (a.id === tx.accountId) {
       return { ...a, balance: a.balance + accountDelta(tx) };
@@ -230,7 +230,7 @@ function applyTxToAccounts(accounts: Account[], tx: Transaction): Account[] {
   });
 }
 
-function prepareTransaction(state: FinanceState, transaction: Transaction): Transaction | null {
+export function prepareTransaction(state: FinanceState, transaction: Transaction): Transaction | null {
   const source = state.accounts.find((account) => account.id === transaction.accountId);
   if (!source) return null;
   const sourceCurrency = source.currency;
@@ -255,7 +255,7 @@ function prepareTransaction(state: FinanceState, transaction: Transaction): Tran
   };
 }
 
-function reverseTransaction(transaction: Transaction): Transaction {
+export function reverseTransaction(transaction: Transaction): Transaction {
   return {
     ...transaction,
     amount: -transaction.amount,
