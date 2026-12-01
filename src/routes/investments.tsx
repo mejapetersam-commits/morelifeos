@@ -344,7 +344,7 @@ function InvestmentForm({
   );
   const [balance, setBalance] = useState(String(initial?.balance ?? ""));
   const [currency, setCurrency] = useState(initial?.currency || defaultCurrency);
-  const [rate, setRate = useState(String(initial?.expectedAnnualReturn ?? ""));
+  const [rate, setRate] = useState(String(initial?.expectedAnnualReturn ?? ""));
   const [compounding, setCompounding] = useState<CompoundingFrequency>(
     initial?.compoundingFrequency || "annually",
   );
