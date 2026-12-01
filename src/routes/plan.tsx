@@ -468,13 +468,14 @@ function Plan() {
           <div className="mt-3 space-y-2">
             {data.routines.map((routine) => {
               const checked = data.routineCheckIns.some((item) => item.routineId === routine.id && item.date === today && item.status === "completed");
+              const dueToday = isRoutineDueOnDate(routine, today, data.routineCheckIns);
               const streak = calculateRoutineStreak(data.routineCheckIns, routine, today);
               return (
                 <article key={routine.id} className="rounded-xl border border-border/70 bg-background p-3">
                   <div className="flex items-center gap-2">
-                    <input aria-label={`Complete routine ${routine.title} today`} type="checkbox" checked={checked} disabled={routine.active === false} onChange={() => toggleRoutineCheckIn(routine)} />
+                    <input aria-label={`Complete routine ${routine.title} today`} type="checkbox" checked={checked} disabled={routine.active === false || !dueToday} onChange={() => toggleRoutineCheckIn(routine)} />
                     <input aria-label="Edit routine title" className="min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none" value={routine.title} onChange={(e) => update({ routines: data.routines.map((item) => item.id === routine.id ? { ...item, title: e.target.value } : item) })} />
-                    <span className="text-[10px] text-muted-foreground">{streak} day streak</span>
+                    <span className="text-[10px] text-muted-foreground">{routine.active === false ? "Paused" : !dueToday ? "Not due today" : `${streak} day streak`}</span>
                     <button aria-label={`Delete routine ${routine.title}`} onClick={() => update({ routines: data.routines.filter((item) => item.id !== routine.id), routineCheckIns: data.routineCheckIns.filter((item) => item.routineId !== routine.id) })} className="text-muted-foreground hover:text-coral"><Trash2 className="h-4 w-4" /></button>
                   </div>
                   <div className="mt-2 grid grid-cols-[1fr_1fr_auto] gap-2">
