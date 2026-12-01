@@ -6,7 +6,7 @@ import { OnboardingModal } from "@/components/OnboardingModal";
 import { ImportTransactions } from "@/components/ImportTransactions";
 import { useFinance } from "@/lib/finance-store";
 import { accountAllocationView } from "@/lib/allocations";
-import { calculateDebtPayoffPlan, computeMetrics, convertBetweenCurrencies, convertToBase, formatMoney } from "@/lib/finance-utils";
+import { calculateDebtPayoffPlan, computeCashFlowForecast, computeEmergencyFundCoverage, computeMetrics, convertBetweenCurrencies, convertToBase, formatMoney } from "@/lib/finance-utils";
 import type {
   AccountType,
   Budget,
@@ -154,12 +154,13 @@ function Money() {
         </div>
 
         <Tabs defaultValue="accounts">
-          <TabsList>
+          <TabsList className="flex h-auto flex-wrap gap-1">
             <TabsTrigger value="accounts">Accounts</TabsTrigger>
             <TabsTrigger value="transactions">Transactions</TabsTrigger>
             <TabsTrigger value="budgets">Budgets</TabsTrigger>
             <TabsTrigger value="recurring">Recurring</TabsTrigger>
             <TabsTrigger value="debts">Debt</TabsTrigger>
+            <TabsTrigger value="forecast">Forecast</TabsTrigger>
             <TabsTrigger value="import">Import</TabsTrigger>
           </TabsList>
 
@@ -556,6 +557,9 @@ function Money() {
               onRemove={removeDebt}
             />
           </TabsContent>
+          <TabsContent value="forecast" className="mt-6">
+            <FinancialPlanning state={state} />
+          </TabsContent>
           <TabsContent value="import" className="mt-6">
             <ImportTransactions accounts={state.accounts} onImport={addTransaction} />
           </TabsContent>
@@ -573,6 +577,33 @@ function EmptyState({ text }: { text: string }) {
   );
 }
 
+function FinancialPlanning({ state }: { state: FinanceState }) {
+  const [targetMonths, setTargetMonths] = useState("3");
+  const forecast = computeCashFlowForecast(state, 3);
+  const emergency = computeEmergencyFundCoverage(state, Number(targetMonths));
+  return (
+    <div className="space-y-6">
+      <section className="rounded-2xl border border-border bg-surface-elevated p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div><h2 className="font-display text-lg font-semibold">Emergency fund</h2><p className="text-xs text-muted-foreground">Coverage is calculated only from budgets you mark as essential.</p></div>
+          <Select value={targetMonths} onValueChange={setTargetMonths}><SelectTrigger className="w-32"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="3">3 months</SelectItem><SelectItem value="6">6 months</SelectItem><SelectItem value="9">9 months</SelectItem><SelectItem value="12">12 months</SelectItem></SelectContent></Select>
+        </div>
+        {emergency.essentialMonthlySpend <= 0 ? <p className="mt-4 text-sm text-muted-foreground">No essential budgets are marked yet. Open Budgets and mark housing, food, transport, or other necessary expenses as essential.</p> : <div className="mt-5 grid gap-4 sm:grid-cols-3">
+          <div><p className="text-xs text-muted-foreground">Essential monthly spend</p><p className="mt-1 font-display text-xl font-semibold num">{formatMoney(emergency.essentialMonthlySpend, state.profile.currency)}</p></div>
+          <div><p className="text-xs text-muted-foreground">Cash coverage</p><p className="mt-1 font-display text-xl font-semibold">{emergency.monthsCovered?.toFixed(1)} months</p></div>
+          <div><p className="text-xs text-muted-foreground">Gap to {emergency.targetMonths}-month target</p><p className="mt-1 font-display text-xl font-semibold num">{formatMoney(emergency.shortfall, state.profile.currency)}</p></div>
+        </div>}
+        {emergency.missingFxCurrencies.length > 0 && <p className="mt-3 text-xs text-coral">Cash coverage is partial until exchange rates are added for {emergency.missingFxCurrencies.join(", ")}.</p>}
+      </section>
+      <section className="rounded-2xl border border-border bg-surface-elevated p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-display text-lg font-semibold">Three-month cash-flow forecast</h2><p className="text-xs text-muted-foreground">Historical operating averages plus probability-weighted expected income.</p></div><div className="text-right"><p className="text-xs text-muted-foreground">Starting liquid cash</p><p className="font-display text-lg font-semibold num">{formatMoney(forecast.startingCash, state.profile.currency)}</p></div></div>
+        {forecast.historyMonths === 0 ? <p className="mt-4 text-sm text-muted-foreground">There is not enough completed-month transaction history to estimate a baseline yet. Add and categorise income and expenses to activate the forecast.</p> : <div className="mt-4"><p className="mb-3 text-xs text-muted-foreground">Baseline uses {forecast.historyMonths} completed month(s): average income {formatMoney(forecast.averageMonthlyIncome, state.profile.currency)} and expenses {formatMoney(forecast.averageMonthlyExpenses, state.profile.currency)}.</p><div className="overflow-x-auto"><table className="w-full min-w-[560px] text-left text-xs"><thead className="text-muted-foreground"><tr><th className="py-2">Month</th><th className="py-2 text-right">Income</th><th className="py-2 text-right">Expenses</th><th className="py-2 text-right">Net</th><th className="py-2 text-right">Closing cash</th></tr></thead><tbody>{forecast.months.map((month) => <tr key={month.month} className="border-t border-border/60"><td className="py-3 font-medium">{month.month}{month.pipelineIncome > 0 && <span className="ml-1 text-[10px] text-sage">+pipeline</span>}</td><td className="py-3 text-right num">{formatMoney(month.projectedIncome, state.profile.currency)}</td><td className="py-3 text-right num">{formatMoney(month.projectedExpenses, state.profile.currency)}</td><td className={`py-3 text-right num ${month.projectedNet < 0 ? "text-coral" : "text-sage"}`}>{formatMoney(month.projectedNet, state.profile.currency)}</td><td className="py-3 text-right num">{formatMoney(month.closingCash, state.profile.currency)}</td></tr>)}</tbody></table></div></div>}
+        {forecast.missingFxCurrencies.length > 0 && <p className="mt-3 text-xs text-coral">Forecast excludes transactions in {forecast.missingFxCurrencies.join(", ")} until exchange rates are added.</p>}
+        <p className="mt-4 text-xs text-muted-foreground">This is a planning estimate, not a guarantee. It assumes recent operating income and expenses continue; pipeline income is weighted by its recorded probability. It does not model one-off events or future changes to recurring commitments.</p>
+      </section>
+    </div>
+  );
+}
 function DebtManagement({ debts, profile, legacyDebt, onAdd, onUpdate, onRemove }: {
   debts: Debt[];
   profile: Profile;
