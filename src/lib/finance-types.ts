@@ -101,7 +101,8 @@ export interface ReviewFinanceSnapshot {
   income: number;
   expenses: number;
   net: number;
-  topCategory?: string;
+  topCategory: string | null;
+  topCategoryAmount: number;
   txCount: number;
   missingFxCurrencies: string[];
 }
