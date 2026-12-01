@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { AppShell } from "@/components/AppShell";
 import { SectionTitle } from "@/components/finance-cards";
 import { useFinance } from "@/lib/finance-store";
+import { isFinancialGoal } from "@/lib/finance-types";
 import { useSession } from "@/lib/auth-client";
 import { computeMetrics, formatMoney, greeting } from "@/lib/finance-utils";
 import {
@@ -34,7 +35,7 @@ function Home() {
   const metrics = computeMetrics(state);
   const currency = state.profile.currency;
   const latestReview = state.reviews[0];
-  const featuredGoal = state.goals[0];
+  const featuredGoal = state.goals.find(isFinancialGoal);
   const goalProgress = featuredGoal && featuredGoal.target > 0
     ? Math.min(100, Math.round((featuredGoal.saved / featuredGoal.target) * 100))
     : 0;
