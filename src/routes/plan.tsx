@@ -152,7 +152,7 @@ function GoogleCalendarPanel({ timezone }: { timezone: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 font-semibold"><CalendarDays className="h-4 w-4 text-emerald" /> Google Calendar</div>
-          <p className="mt-1 text-xs text-muted-foreground">Your live schedule. Changes here are written back to Google Calendar.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Your live schedule. Changes here are written back to Google Calendar. Times use {timezone}.</p>
         </div>
         <button onClick={() => void loadEvents()} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold hover:bg-accent disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh</button>
       </div>
@@ -184,7 +184,7 @@ function GoogleCalendarPanel({ timezone }: { timezone: string }) {
                   ) : (
                     <div className="truncate text-sm font-semibold">{event.summary || "(Untitled event)"}</div>
                   )}
-                  <div className="mt-1 text-[11px] text-muted-foreground">{event.start?.dateTime ? new Date(event.start.dateTime).toLocaleString() : event.start?.date || "Time not set"}</div>
+                  <div className="mt-1 text-[11px] text-muted-foreground">{event.start?.dateTime ? new Date(event.start.dateTime).toLocaleString(undefined, { timeZone: timezone }) : event.start?.date || "Time not set"}</div>
                 </div>
                 {editing !== event.id && <div className="flex items-center gap-2"><button aria-label="Edit event" onClick={() => { setEditing(event.id); setEditTitle(event.summary || ""); setEditStart(toLocalInput(event.start?.dateTime, timezone)); setEditEnd(toLocalInput(event.end?.dateTime, timezone)); }} className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground"><Pencil className="h-3.5 w-3.5" /></button><button aria-label="Delete event" onClick={() => void deleteEvent(event)} className="rounded-lg p-2 text-muted-foreground hover:bg-coral/10 hover:text-coral"><Trash2 className="h-3.5 w-3.5" /></button></div>}
               </div>
