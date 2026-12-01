@@ -354,17 +354,11 @@ function Plan() {
   function activateChallenge() {
     if (!data.challenge.commitments.length) return;
     const hasHistory = data.challenge.checkIns.length > 0;
-    const pausedDays = data.challenge.pausedAt
-      ? Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${data.challenge.pausedAt}T00:00:00Z`)) / 86_400_000))
-      : 0;
     update({
       challenge: {
         ...data.challenge,
         active: true,
-        startDate: hasHistory
-          ? addDaysToDateKey(data.challenge.startDate, pausedDays)
-          : today,
-        pausedAt: undefined,
+        startDate: hasHistory ? data.challenge.startDate : today,
         completedAt: undefined,
       },
     });
@@ -372,8 +366,8 @@ function Plan() {
   }
 
   function pauseChallenge() {
-    update({ challenge: { ...data.challenge, active: false, pausedAt: today } });
-    toast.success("Challenge paused. Its duration will resume when you restart it.");
+    update({ challenge: { ...data.challenge, active: false } });
+    toast.success("Challenge paused. Its original calendar dates remain unchanged.");
   }
 
   function restartChallenge() {
