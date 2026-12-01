@@ -1,3 +1,5 @@
+import type { PersonalOSData } from "./personal-os-types";
+
 export type AccountType = "bank" | "mobile" | "cash" | "investment";
 
 export type InstitutionType = "bank" | "mmf" | "sacco" | "broker" | "crypto" | "bond" | "other";
@@ -54,13 +56,29 @@ export interface Transaction {
   isOpeningBalance?: boolean;
 }
 
+export type GoalKind = "financial" | "personal";
+export type GoalCategory = "Financial" | "Personal" | "Career" | "Health" | "Learning" | "Business" | "Custom";
+export type GoalStatus = "Not started" | "Active" | "In progress" | "Paused" | "Completed" | "Archived";
+
 export interface Goal {
   id: string;
   name: string;
   target: number;
   saved: number;
-  deadline: string; // ISO date
+  deadline: string; // ISO date; financial deadline or personal target date
   createdAt: string;
+  /** Missing kind is treated as financial for backwards compatibility. */
+  kind?: GoalKind;
+  category?: GoalCategory;
+  description?: string;
+  status?: GoalStatus;
+  progress?: number;
+  /** Original GrowthItem ID, used to make the legacy migration idempotent. */
+  sourceId?: string;
+}
+
+export function isFinancialGoal(goal: Goal): boolean {
+  return goal.kind !== "personal";
 }
 
 export interface Review {
@@ -205,4 +223,6 @@ export interface FinanceState {
   inbox: InboxItem[];
   decisions: Decision[];
   allocations: Allocation[];
+  /** Planning and growth data shares the authenticated finance sync document. */
+  personalOS?: PersonalOSData;
 }

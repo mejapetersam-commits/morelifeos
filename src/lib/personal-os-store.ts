@@ -1,55 +1,44 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useFinance } from "./finance-store";
+import { createDefaultPersonalOS, type PersonalOSData } from "./personal-os-types";
 
-export type PlanTask = { id: string; title: string; dueDate: string; priority: "Low" | "Normal" | "High"; done: boolean };
-export type Routine = { id: string; title: string; cadence: string; time: string };
-export type Commitment = { id: string; title: string };
-export type GrowthItem = { id: string; title: string; detail: string; status: string; targetDate: string };
-export type PersonalOSData = {
-  tasks: PlanTask[];
-  routines: Routine[];
-  focusTarget: number;
-  challenge: { name: string; duration: number; startDate: string; commitments: Commitment[]; active: boolean };
-  calendar: { embedUrl: string; label: string; timezone: string };
-  growth: { goals: GrowthItem[]; learning: GrowthItem[]; skills: GrowthItem[]; projects: GrowthItem[]; milestones: GrowthItem[] };
-  ai: { provider: string };
-};
+export type { PlanTask, Routine, Commitment, GrowthItem, PersonalOSData } from "./personal-os-types";
 
-export const defaultPersonalOS: PersonalOSData = {
-  tasks: [],
-  routines: [],
-  focusTarget: 2,
-  challenge: { name: "Consistency Challenge", duration: 30, startDate: new Date().toISOString().slice(0, 10), commitments: [], active: false },
-  calendar: { embedUrl: "", label: "My Google Calendar", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Nairobi" },
-  growth: { goals: [], learning: [], skills: [], projects: [], milestones: [] },
-  ai: { provider: "openai" },
-};
-
-const KEY = "morelifeos:personal-os:v1";
-
+/**
+ * Plan and Growth share the authenticated FinanceState persistence path.
+ * Legacy browser backups are never imported into an account automatically:
+ * the user must explicitly choose to restore them from the recovery notice.
+ */
 export function usePersonalOS() {
-  const [data, setData] = useState<PersonalOSData>(defaultPersonalOS);
+  const { state, setPersonalOS, hydrated } = useFinance();
   const [loaded, setLoaded] = useState(false);
+  const migrationStarted = useRef(false);
+
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<PersonalOSData>;
-        setData({
-          ...defaultPersonalOS,
-          ...parsed,
-          challenge: { ...defaultPersonalOS.challenge, ...parsed.challenge },
-          calendar: { ...defaultPersonalOS.calendar, ...parsed.calendar },
-          growth: { ...defaultPersonalOS.growth, ...parsed.growth },
-          ai: { ...defaultPersonalOS.ai, ...parsed.ai },
-        });
-      }
-    } catch { /* keep safe defaults if local data is unreadable */ }
+    if (!hydrated || migrationStarted.current) return;
+    migrationStarted.current = true;
+
+    const current = state.personalOS ?? createDefaultPersonalOS();
+    if (current.legacyMigrationVersion !== 1) {
+      setPersonalOS({ ...current, legacyMigrationVersion: 1 });
+    }
     setLoaded(true);
-  }, []);
-  useEffect(() => {
-    if (loaded) localStorage.setItem(KEY, JSON.stringify(data));
-  }, [data, loaded]);
-  return { data, setData, loaded };
+  }, [hydrated, setPersonalOS, state.personalOS]);
+
+  const setData = (
+    update: PersonalOSData | ((current: PersonalOSData) => PersonalOSData),
+  ) => {
+    setPersonalOS((current) => ({
+      ...(typeof update === "function" ? update(current) : update),
+      updatedAt: new Date().toISOString(),
+    }));
+  };
+
+  return {
+    data: state.personalOS ?? createDefaultPersonalOS(),
+    setData,
+    loaded,
+  };
 }
 
 export function makeId() {

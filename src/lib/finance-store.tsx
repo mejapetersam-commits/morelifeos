@@ -25,8 +25,12 @@ import type {
 } from "./finance-types";
 import { pruneAllocations, validateAllocation } from "./allocations";
 import { useSession } from "./auth-client";
+import { createDefaultPersonalOS, mergeLegacyPersonalOS, type GrowthItem, type PersonalOSData } from "./personal-os-types";
 
 const STORAGE_KEY = "financeos:v1";
+const LEGACY_STORAGE_KEY = STORAGE_KEY;
+const GUEST_STORAGE_KEY = `${STORAGE_KEY}:guest`;
+const LEGACY_PERSONAL_OS_KEY = "morelifeos:personal-os:v1";
 
 const defaultProfile: Profile = {
   currency: "KSh",
@@ -39,6 +43,65 @@ const defaultProfile: Profile = {
   vision: [],
   onboarded: true,
 };
+
+function legacyGrowthGoalToGoal(item: GrowthItem): Goal {
+  const statuses: Goal["status"][] = [
+    "Not started", "Active", "In progress", "Paused", "Completed", "Archived",
+  ];
+  const status = statuses.includes(item.status as Goal["status"])
+    ? (item.status as Goal["status"])
+    : "Not started";
+  return {
+    id: `personal-${item.id}`,
+    sourceId: item.id,
+    kind: "personal",
+    category: "Personal",
+    name: item.title,
+    description: item.detail,
+    target: 0,
+    saved: 0,
+    deadline: item.targetDate || "",
+    status,
+    progress: status === "Completed" ? 100 : 0,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+function normalizeFinanceState(value: unknown): FinanceState {
+  const parsed = value && typeof value === "object" ? (value as Partial<FinanceState>) : {};
+  const personalDefaults = createDefaultPersonalOS();
+  const personal = parsed.personalOS;
+  return {
+    ...defaultState,
+    ...parsed,
+    profile: {
+      ...defaultProfile,
+      ...(parsed.profile ?? {}),
+      vision: Array.isArray(parsed.profile?.vision) ? parsed.profile.vision : [],
+    },
+    accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
+    transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+    goals: Array.isArray(parsed.goals) ? parsed.goals : [],
+    reviews: Array.isArray(parsed.reviews) ? parsed.reviews : [],
+    budgets: Array.isArray(parsed.budgets) ? parsed.budgets : [],
+    recurring: Array.isArray(parsed.recurring) ? parsed.recurring : [],
+    opportunities: Array.isArray(parsed.opportunities) ? parsed.opportunities : [],
+    incomeSources: Array.isArray(parsed.incomeSources) ? parsed.incomeSources : [],
+    inbox: Array.isArray(parsed.inbox) ? parsed.inbox : [],
+    decisions: Array.isArray(parsed.decisions) ? parsed.decisions : [],
+    allocations: Array.isArray(parsed.allocations) ? parsed.allocations : [],
+    personalOS: personal
+      ? {
+          ...personalDefaults,
+          ...personal,
+          challenge: { ...personalDefaults.challenge, ...personal.challenge },
+          calendar: { ...personalDefaults.calendar, ...personal.calendar },
+          growth: { ...personalDefaults.growth, ...personal.growth },
+          ai: { ...personalDefaults.ai, ...personal.ai },
+        }
+      : personalDefaults,
+  };
+}
 
 const defaultState: FinanceState = {
   profile: defaultProfile,
@@ -53,10 +116,17 @@ const defaultState: FinanceState = {
   inbox: [],
   decisions: [],
   allocations: [],
+  personalOS: createDefaultPersonalOS(),
 };
 
 interface Ctx {
   state: FinanceState;
+  hydrated: boolean;
+  legacyBackupAvailable: boolean;
+  importLegacyBackup: () => void;
+  dismissLegacyBackup: () => void;
+  setPersonalOS: (update: PersonalOSData | ((current: PersonalOSData) => PersonalOSData)) => void;
+  setGoals: (update: Goal[] | ((current: Goal[]) => Goal[])) => void;
   setProfile: (p: Partial<Profile>) => void;
   addAccount: (a: Omit<Account, "id">) => void;
   /** Creates an account and, if openingBalance is nonzero, posts a real opening-balance transaction for it instead of silently setting a number. */
@@ -213,6 +283,53 @@ export function mergeById<T extends { id: string }>(local: T[], cloud: T[]): T[]
   return Array.from(map.values());
 }
 
+function mergePersonalOSState(local: PersonalOSData, cloud: PersonalOSData): PersonalOSData {
+  const localUpdatedAt = local.updatedAt ? Date.parse(local.updatedAt) : 0;
+  const cloudUpdatedAt = cloud.updatedAt ? Date.parse(cloud.updatedAt) : 0;
+  // Prefer the most recently edited document. A one-time legacy import also
+  // wins against an older cloud document that predates PersonalOS persistence.
+  const localWins =
+    localUpdatedAt > cloudUpdatedAt ||
+    (cloudUpdatedAt === 0 && Boolean(local.legacyImportedAt));
+  const preferLocal = <T extends { id: string }>(localItems: T[], cloudItems: T[]) =>
+    localWins ? mergeById(localItems, cloudItems) : mergeById(cloudItems, localItems);
+  const latestTimestamp =
+    localUpdatedAt >= cloudUpdatedAt ? local.updatedAt : cloud.updatedAt;
+
+  return {
+    ...(localWins ? { ...cloud, ...local } : { ...local, ...cloud }),
+    tasks: preferLocal(local.tasks ?? [], cloud.tasks ?? []),
+    routines: preferLocal(local.routines ?? [], cloud.routines ?? []),
+    challenge: {
+      ...(localWins
+        ? { ...cloud.challenge, ...local.challenge }
+        : { ...local.challenge, ...cloud.challenge }),
+      commitments: preferLocal(
+        local.challenge?.commitments ?? [],
+        cloud.challenge?.commitments ?? [],
+      ),
+    },
+    calendar: localWins
+      ? { ...cloud.calendar, ...local.calendar }
+      : { ...local.calendar, ...cloud.calendar },
+    growth: {
+      ...(localWins ? { ...cloud.growth, ...local.growth } : { ...local.growth, ...cloud.growth }),
+      goals: preferLocal(local.growth?.goals ?? [], cloud.growth?.goals ?? []),
+      learning: preferLocal(local.growth?.learning ?? [], cloud.growth?.learning ?? []),
+      skills: preferLocal(local.growth?.skills ?? [], cloud.growth?.skills ?? []),
+      projects: preferLocal(local.growth?.projects ?? [], cloud.growth?.projects ?? []),
+      milestones: preferLocal(local.growth?.milestones ?? [], cloud.growth?.milestones ?? []),
+    },
+    ai: localWins ? { ...cloud.ai, ...local.ai } : { ...local.ai, ...cloud.ai },
+    legacyMigrationVersion: Math.max(
+      local.legacyMigrationVersion ?? 0,
+      cloud.legacyMigrationVersion ?? 0,
+    ) || undefined,
+    updatedAt: latestTimestamp,
+    legacyImportedAt: local.legacyImportedAt ?? cloud.legacyImportedAt,
+  };
+}
+
 export function mergeStates(local: FinanceState, cloud: FinanceState): FinanceState {
   return {
     profile: local.profile,
@@ -227,15 +344,24 @@ export function mergeStates(local: FinanceState, cloud: FinanceState): FinanceSt
     inbox: mergeById(local.inbox, cloud.inbox),
     decisions: mergeById(local.decisions, cloud.decisions),
     allocations: mergeById(local.allocations ?? [], cloud.allocations ?? []),
+    personalOS: mergePersonalOSState(
+      local.personalOS ?? createDefaultPersonalOS(),
+      cloud.personalOS ?? createDefaultPersonalOS(),
+    ),
   };
 }
 
 export function FinanceProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<FinanceState>(defaultState);
-  const [hydrated, setHydrated] = useState(false);
+  const [hydratedForKey, setHydratedForKey] = useState<string | null>(null);
+  const [legacyBackupAvailable, setLegacyBackupAvailable] = useState(false);
+  const [pendingBackupImport, setPendingBackupImport] = useState(false);
   const [syncStatus, setSyncStatus] = useState<Ctx["syncStatus"]>("local");
-  const { data: session } = useSession();
+  const { data: session, isPending: sessionPending } = useSession();
   const userId = session?.user?.id;
+  const storageKey = userId ? `${STORAGE_KEY}:user:${userId}` : `${STORAGE_KEY}:guest`;
+  const importedBackupKey = `${STORAGE_KEY}:legacy-imported:${userId ?? "guest"}`;
+  const hydrated = !sessionPending && hydratedForKey === storageKey;
   const cloudReady = useRef(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Always-current mirror of state, readable synchronously inside async
@@ -247,32 +373,58 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, [state]);
 
   useEffect(() => {
+    if (sessionPending) return;
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      const loaded = raw ? { ...defaultState, ...JSON.parse(raw) } : defaultState;
+      const raw = localStorage.getItem(storageKey);
+      const loaded = raw ? normalizeFinanceState(JSON.parse(raw)) : defaultState;
       setState(pruneAllocations(processDueRecurring(loaded)));
     } catch {
-      // Corrupt or missing localStorage data — fall back to defaults.
+      setState(defaultState);
     }
-    setHydrated(true);
-  }, []);
+    try {
+      setLegacyBackupAvailable(
+        !localStorage.getItem(importedBackupKey) &&
+        (Boolean(localStorage.getItem(LEGACY_STORAGE_KEY)) ||
+          Boolean(localStorage.getItem(LEGACY_PERSONAL_OS_KEY)) ||
+          Boolean(userId && localStorage.getItem(GUEST_STORAGE_KEY))),
+      );
+    } catch {
+      setLegacyBackupAvailable(false);
+    }
+    setSyncStatus(userId ? "syncing" : "local");
+    setHydratedForKey(storageKey);
+  }, [sessionPending, storageKey, userId, importedBackupKey]);
 
   useEffect(() => {
     if (!hydrated) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(storageKey, JSON.stringify(state));
     } catch {
       // Storage may be full or unavailable (e.g. private browsing) — data
       // stays in memory for this session even though it won't persist.
     }
-  }, [state, hydrated]);
+  }, [state, hydrated, storageKey]);
+
+  useEffect(() => {
+    if (!hydrated || !pendingBackupImport) return;
+    try {
+      // The scoped copy is written before the old backup is marked as imported.
+      localStorage.setItem(storageKey, JSON.stringify(state));
+      localStorage.setItem(importedBackupKey, "true");
+      setPendingBackupImport(false);
+    } catch {
+      setLegacyBackupAvailable(true);
+      setSyncStatus("error");
+      setPendingBackupImport(false);
+    }
+  }, [state, hydrated, pendingBackupImport, storageKey, importedBackupKey]);
 
   // On login: pull the cloud copy if one exists, otherwise treat the
   // current (local) state as the first cloud save. Runs once per session.
   useEffect(() => {
-    if (!hydrated || !userId) {
+    if (!hydrated || sessionPending || !userId) {
       cloudReady.current = false;
-      if (!userId) setSyncStatus("local");
+      if (!sessionPending && !userId) setSyncStatus("local");
       return;
     }
     let cancelled = false;
@@ -316,11 +468,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
     // Only re-run when the logged-in user changes, not on every state edit.
-  }, [hydrated, userId]);
+  }, [hydrated, sessionPending, userId]);
 
   // While logged in and past the initial pull, debounce-save edits to the cloud.
   useEffect(() => {
-    if (!hydrated || !userId || !cloudReady.current) return;
+    if (!hydrated || sessionPending || !userId || !cloudReady.current) return;
     setSyncStatus("syncing");
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(async () => {
@@ -337,11 +489,91 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       }
     }, 1200);
     return () => clearTimeout(saveTimer.current);
-  }, [state, hydrated, userId]);
+  }, [state, hydrated, sessionPending, userId]);
 
   const api = useMemo<Ctx>(
     () => ({
-      state,
+      state: hydrated ? state : defaultState,
+      hydrated,
+      legacyBackupAvailable: hydrated && legacyBackupAvailable,
+      importLegacyBackup: () => {
+        if (!hydrated || (userId && !cloudReady.current)) return;
+        try {
+          const financeRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+          const guestRaw = userId ? localStorage.getItem(GUEST_STORAGE_KEY) : null;
+          const personalRaw = localStorage.getItem(LEGACY_PERSONAL_OS_KEY);
+          const financeBackup = financeRaw ? normalizeFinanceState(JSON.parse(financeRaw)) : null;
+          const guestBackup = guestRaw ? normalizeFinanceState(JSON.parse(guestRaw)) : null;
+          const backup = guestBackup && financeBackup
+            ? mergeStates(guestBackup, financeBackup)
+            : guestBackup ?? financeBackup;
+          const legacyPersonal = personalRaw
+            ? (JSON.parse(personalRaw) as Partial<PersonalOSData>)
+            : null;
+
+          if (!backup && !legacyPersonal) {
+            setLegacyBackupAvailable(false);
+            return;
+          }
+
+          setState((current) => {
+            const merged = backup ? mergeStates(current, backup) : current;
+            const currentProfileHasData =
+              current.profile.currency !== "KSh" ||
+              current.profile.monthlyIncome > 0 ||
+              current.profile.fixedExpenses > 0 ||
+              current.profile.variableExpenses > 0 ||
+              current.profile.savings > 0 ||
+              current.profile.investments > 0 ||
+              current.profile.debt > 0 ||
+              (current.profile.vision?.length ?? 0) > 0;
+            const personalBase = merged.personalOS ?? createDefaultPersonalOS();
+            const migratedPersonal = legacyPersonal
+              ? mergeLegacyPersonalOS(personalBase, legacyPersonal)
+              : personalBase;
+
+            const growthItems = new Map<string, GrowthItem>();
+            for (const item of [
+              ...(personalBase.growth?.goals ?? []),
+              ...(legacyPersonal?.growth?.goals ?? []),
+            ]) growthItems.set(item.id, item);
+
+            const sourceIds = new Set(merged.goals.map((goal) => goal.sourceId).filter(Boolean));
+            const additions: Goal[] = Array.from(growthItems.values())
+              .filter((item) => !sourceIds.has(item.id))
+              .map((item) => legacyGrowthGoalToGoal(item));
+
+            return {
+              ...merged,
+              profile: currentProfileHasData || !backup ? current.profile : backup.profile,
+              goals: [...merged.goals, ...additions],
+              personalOS: {
+                ...migratedPersonal,
+                growth: { ...migratedPersonal.growth, goals: [] },
+                legacyMigrationVersion: 1,
+              },
+            };
+          });
+          setPendingBackupImport(true);
+          setLegacyBackupAvailable(false);
+        } catch {
+          setSyncStatus("error");
+        }
+      },
+      dismissLegacyBackup: () => setLegacyBackupAvailable(false),
+      setPersonalOS: (update) =>
+        setState((s) => ({
+          ...s,
+          personalOS:
+            typeof update === "function"
+              ? update(s.personalOS ?? createDefaultPersonalOS())
+              : { ...(s.personalOS ?? createDefaultPersonalOS()), ...update },
+        })),
+      setGoals: (update) =>
+        setState((s) => ({
+          ...s,
+          goals: typeof update === "function" ? update(s.goals) : update,
+        })),
       setProfile: (p) => setState((s) => ({ ...s, profile: { ...s.profile, ...p } })),
       addAccount: (a) =>
         setState((s) => ({ ...s, accounts: [...s.accounts, { ...a, id: uid() }] })),
@@ -459,7 +691,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       addGoal: (g) =>
         setState((s) => ({
           ...s,
-          goals: [...s.goals, { ...g, id: uid(), createdAt: new Date().toISOString() }],
+          goals: [
+            ...s.goals,
+            { ...g, kind: g.kind ?? "financial", id: uid(), createdAt: new Date().toISOString() },
+          ],
         })),
       updateGoal: (id, patch) =>
         setState((s) => ({
@@ -647,6 +882,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       resetFinancialData: () =>
         setState((s) => ({
           ...defaultState,
+          // Financial resets must not erase personal goals or planning/growth records.
+          goals: s.goals.filter((goal) => goal.kind === "personal"),
+          personalOS: s.personalOS ?? createDefaultPersonalOS(),
           // Keep the display currency so a reset app isn't suddenly foreign.
           profile: { ...defaultProfile, currency: s.profile.currency },
         })),
@@ -655,10 +893,18 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setState(pruneAllocations(processDueRecurring({ ...defaultState, ...next }))),
       syncStatus,
     }),
-    [state, syncStatus],
+    [state, syncStatus, hydrated, legacyBackupAvailable, storageKey, importedBackupKey],
   );
 
-  return <FinanceContext.Provider value={api}>{children}</FinanceContext.Provider>;
+  return (
+    <FinanceContext.Provider value={api}>
+      {hydrated ? children : (
+        <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground" aria-busy="true">
+          Loading your MoreLifeOS workspace…
+        </div>
+      )}
+    </FinanceContext.Provider>
+  );
 }
 
 export function useFinance() {

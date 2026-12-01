@@ -1,3 +1,4 @@
+import { isFinancialGoal } from "./finance-types";
 import type {
   Account,
   CompoundingFrequency,
@@ -254,7 +255,7 @@ export function generateInsights(state: FinanceState, m: FinanceMetrics): Insigh
     });
   }
 
-  if (state.goals.length === 0) {
+  if (state.goals.filter(isFinancialGoal).length === 0) {
     out.push({
       id: "no-goals",
       tone: "neutral",
@@ -852,7 +853,7 @@ export function computeSafeToSpend(
     })
     .reduce((s, r) => s + r.amount, 0);
 
-  const goalReserve = state.goals.reduce((s, g) => {
+  const goalReserve = state.goals.filter(isFinancialGoal).reduce((s, g) => {
     const remaining = Math.max(0, g.target - g.saved);
     if (remaining <= 0) return s;
     const months = monthsUntil(g.deadline, now);
