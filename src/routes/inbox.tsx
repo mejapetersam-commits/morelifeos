@@ -12,6 +12,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Archive, Trash2, Inbox as InboxIcon, ArrowRight } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import type { Account, Goal, GoalCategory, Transaction } from "@/lib/finance-types";
+import type { PlanTask } from "@/lib/personal-os-types";
 
 export const Route = createFileRoute("/inbox")({
   head: () => ({
@@ -24,7 +30,7 @@ export const Route = createFileRoute("/inbox")({
 });
 
 function InboxPage() {
-  const { state, addInboxItem, updateInboxItem, archiveInboxItem, removeInboxItem } = useFinance();
+  const { state, addInboxItem, updateInboxItem, archiveInboxItem, removeInboxItem, convertInboxItemToTask, convertInboxItemToGoal, convertInboxItemToExpense } = useFinance();
   const newItems = state.inbox.filter((i) => i.status === "new");
   const archivedItems = state.inbox.filter((i) => i.status === "archived");
 
@@ -52,6 +58,11 @@ function InboxPage() {
                 onRetype={(type) => updateInboxItem(item.id, { type })}
                 onArchive={() => archiveInboxItem(item.id)}
                 onRemove={() => removeInboxItem(item.id)}
+                accounts={state.accounts}
+                currency={state.profile.currency}
+                onConvertTask={(task) => convertInboxItemToTask(item.id, task)}
+                onConvertGoal={(goal) => convertInboxItemToGoal(item.id, goal)}
+                onConvertExpense={(transaction) => convertInboxItemToExpense(item.id, transaction)}
               />
             ))}
           </div>
@@ -70,6 +81,8 @@ function InboxPage() {
                 onRetype={(type) => updateInboxItem(item.id, { type })}
                 onArchive={() => {}}
                 onRemove={() => removeInboxItem(item.id)}
+                accounts={state.accounts}
+                currency={state.profile.currency}
               />
             ))}
           </div>
