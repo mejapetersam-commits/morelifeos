@@ -533,6 +533,7 @@ export function calculateDebtPayoffPlan(
 
   const extra = Math.max(0, Number.isFinite(extraMonthlyPayment) ? extraMonthlyPayment : 0);
   for (let month = 1; month <= 600; month++) {
+    const openingBalance = balances.reduce((sum, debt) => sum + debt.balance, 0);
     let monthInterest = 0;
     let monthPaid = 0;
     for (const debt of balances) {
@@ -567,7 +568,7 @@ export function calculateDebtPayoffPlan(
       monthsToPayoff = month;
       break;
     }
-    if (monthPaid <= monthInterest + 0.001 && extra === 0) break;
+    if (remaining >= openingBalance - 0.001) break;
   }
 
   const payoffDate = monthsToPayoff === null ? null : (() => {
