@@ -150,7 +150,9 @@ export function mergeLegacyPersonalOS(current: PersonalOSData, legacy: Partial<P
     challenge: {
       ...current.challenge,
       ...old.challenge,
-      active: Array.isArray(legacy.challenge?.checkIns) ? old.challenge.active : false,
+      active: Array.isArray(legacy.challenge?.checkIns)
+        ? old.challenge.active
+        : current.challenge.checkIns.length > 0 && current.challenge.active,
       commitments: mergeByIdPreferPrimary(current.challenge.commitments, old.challenge.commitments),
       checkIns: mergeByKeyPreferPrimary(current.challenge.checkIns ?? [], old.challenge.checkIns ?? [], (item) => item.date),
     },
