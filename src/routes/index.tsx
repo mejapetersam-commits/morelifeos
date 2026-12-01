@@ -4,7 +4,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { AppShell } from "@/components/AppShell";
 import { SectionTitle } from "@/components/finance-cards";
 import { useFinance } from "@/lib/finance-store";
-import { isFinancialGoal } from "@/lib/finance-types";
 import { useSession } from "@/lib/auth-client";
 import { computeMetrics, formatMoney, greeting } from "@/lib/finance-utils";
 import {
@@ -35,10 +34,8 @@ function Home() {
   const metrics = computeMetrics(state);
   const currency = state.profile.currency;
   const latestReview = state.reviews[0];
-  const featuredGoal = state.goals.find(isFinancialGoal);
-  const goalProgress = featuredGoal && featuredGoal.target > 0
-    ? Math.min(100, Math.round((featuredGoal.saved / featuredGoal.target) * 100))
-    : 0;
+  const featuredGoal = state.goals.find((goal) => goal.kind === "personal" && goal.status !== "Archived");
+  const goalProgress = featuredGoal?.progress ?? 0;
 
   return (
     <AppShell>
@@ -177,7 +174,10 @@ function Home() {
                   <span className="text-xs font-semibold text-sage">{goalProgress}%</span>
                 </div>
                 <div className="mt-3 h-2 overflow-hidden rounded-full bg-accent"><div className="h-full rounded-full bg-ocean transition-all" style={{ width: goalProgress + "%" }} /></div>
-                <p className="mt-2 text-xs text-muted-foreground">{formatMoney(featuredGoal.saved, currency)} of {formatMoney(featuredGoal.target, currency)}</p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {featuredGoal.category ?? "Personal"} · {featuredGoal.status ?? "Not started"}
+                  {featuredGoal.deadline ? ` · Target ${new Date(featuredGoal.deadline).toLocaleDateString()}` : ""}
+                </p>
               </>
             ) : (
               <div className="rounded-2xl bg-background/80 p-4">
