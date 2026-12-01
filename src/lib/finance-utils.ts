@@ -606,7 +606,11 @@ export function calculateDebtPayoffPlan(
 
   const payoffDate = monthsToPayoff === null ? null : (() => {
     const date = new Date(startDate);
+    const day = date.getDate();
+    date.setDate(1);
     date.setMonth(date.getMonth() + monthsToPayoff);
+    const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+    date.setDate(Math.min(day, lastDay));
     return date.toISOString();
   })();
   return { strategy, monthsToPayoff, payoffDate, totalInterest, totalPaid, schedule, missingFxCurrencies: Array.from(missingFx).sort() };
