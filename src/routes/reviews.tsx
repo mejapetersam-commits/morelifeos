@@ -267,6 +267,7 @@ function WeekStats({
         </div>
       </div>
     </div>
+      {summary.goalContributions.length > 0 && <div className="mt-3 rounded-xl border border-border/60 p-3"><div className="mb-2 text-[10px] uppercase tracking-wider text-muted-foreground">Goal contributions</div>{summary.goalContributions.map((item) => <div key={item.goalId} className="flex items-center justify-between gap-2 text-xs"><span className="truncate">{item.goalName}</span><span className="shrink-0 num">{formatMoney(item.amount, currency)}</span></div>)}</div>}
       {summary.missingFxCurrencies.length > 0 && <p className="mt-2 text-xs text-coral">Financial summary is partial; missing exchange rates for {summary.missingFxCurrencies.join(", ")}.</p>}
   );
 }
