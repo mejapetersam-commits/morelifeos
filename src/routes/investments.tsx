@@ -96,9 +96,9 @@ function InvestmentsPage() {
   const summary = computeInvestmentSummary(state);
   const fiveYear = summary.projected.find((p) => p.years === 5)?.value ?? summary.totalInvested;
 
-  const handleAddInvestment = (a: Omit<Account, "id" | "currency">) => {
+  const handleAddInvestment = (a: Omit<Account, "id">) => {
     const { balance, ...rest } = a;
-    addAccountWithOpeningBalance({ ...rest, currency }, balance);
+    addAccountWithOpeningBalance(rest, balance);
   };
 
   return (
@@ -122,7 +122,7 @@ function InvestmentsPage() {
             brokerage — to start tracking real returns.
           </p>
           <div className="mt-5 flex justify-center">
-            <AddInvestmentDialog onAdd={handleAddInvestment} />
+            <AddInvestmentDialog defaultCurrency={currency} onAdd={handleAddInvestment} />
           </div>
         </div>
       ) : (
@@ -232,6 +232,7 @@ function InvestmentsPage() {
                       <div className="flex gap-1">
                         <EditInvestmentDialog
                           account={a}
+                          currencyLocked={state.transactions.some((transaction) => transaction.accountId === a.id || transaction.toAccountId === a.id)}
                           onSave={(patch) => updateAccount(a.id, patch)}
                         />
                         <button
