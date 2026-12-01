@@ -37,8 +37,8 @@ function Home() {
   const featuredGoal = state.goals.find((goal) => goal.kind === "personal" && goal.status !== "Archived");
   const goalProgress = Math.max(0, Math.min(100, featuredGoal?.progress ?? 0));
 
-  const dueTasks = data.tasks.filter((task) => task.dueDate === today);
-  const overdueTasks = data.tasks.filter((task) => !task.done && task.dueDate && task.dueDate < today);
+  const dueTasks = data.tasks.filter((task) => task.status !== "cancelled" && task.dueDate === today);
+  const overdueTasks = data.tasks.filter((task) => !task.done && task.status !== "cancelled" && task.dueDate && task.dueDate < today);
   const completedTasks = dueTasks.filter((task) => task.done).length;
   const dueRoutines = data.routines.filter((routine) =>
     routine.active !== false && isRoutineDueOnDate(routine, today, data.routineCheckIns),
