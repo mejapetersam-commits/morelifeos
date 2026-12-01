@@ -31,7 +31,23 @@ describe("execution date and consistency calculations", () => {
     expect(stats.completionRate).toBe(50);
   });
 
-  it("freezes challenge elapsed days while paused", () => {\n    const stats = calculateChallengeStats({\n      duration: 3,\n      startDate: "2026-12-01",\n      active: false,\n      pausedAt: "2026-12-02",\n      checkIns: [\n        { id: "1", date: "2026-12-01", commitmentIds: ["a"], status: "completed", createdAt: "" },\n      ],\n    }, "2026-12-10");\n\n    expect(stats.elapsedDays).toBe(2);\n    expect(stats.daysRemaining).toBe(1);\n    expect(stats.expired).toBe(false);\n  });\n  it("marks a challenge expired when its final day has passed without full completion", () => {
+  it("freezes challenge elapsed days while paused", () => {
+    const stats = calculateChallengeStats({
+      duration: 3,
+      startDate: "2026-12-01",
+      active: false,
+      pausedAt: "2026-12-02",
+      checkIns: [
+        { id: "1", date: "2026-12-01", commitmentIds: ["a"], status: "completed", createdAt: "" },
+      ],
+    }, "2026-12-10");
+
+    expect(stats.elapsedDays).toBe(2);
+    expect(stats.daysRemaining).toBe(1);
+    expect(stats.expired).toBe(false);
+  });
+
+  it("marks a challenge expired when its final day has passed without full completion", () => {
     const stats = calculateChallengeStats({
       duration: 2,
       startDate: "2026-12-01",
