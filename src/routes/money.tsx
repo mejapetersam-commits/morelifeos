@@ -611,11 +611,13 @@ function AddAccountDialog({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [type, setType] = useState<AccountType>("bank");
+  const [currency, setCurrency] = useState(defaultCurrency);
   const submit = () => {
     if (!name.trim()) return;
-    onAdd({ name: name.trim(), type, balance: 0, currency: defaultCurrency });
+    onAdd({ name: name.trim(), type, balance: 0, currency: currency.trim() || defaultCurrency });
     setName("");
     setType("bank");
+    setCurrency(defaultCurrency);
     setOpen(false);
   };
 
@@ -639,6 +641,11 @@ function AddAccountDialog({
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Salary account"
             />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="add-acct-currency">Currency code</Label>
+            <Input id="add-acct-currency" value={currency} onChange={(event) => setCurrency(event.target.value)} placeholder="KSh, USD, EUR" />
+            <p className="text-xs text-muted-foreground">Use a consistent code such as KSh, USD or EUR.</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="add-acct-type">Type</Label>
