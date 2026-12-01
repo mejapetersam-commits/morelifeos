@@ -181,6 +181,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
             <QuickThemeToggle compact />
           </div>
+          <LegacyBackupNotice />
           {children}
         </div>
       </main>
@@ -191,6 +192,40 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <QuickCaptureButton />
     </div>
+  );
+}
+
+function LegacyBackupNotice() {
+  const { legacyBackupAvailable, importLegacyBackup, dismissLegacyBackup } = useFinance();
+  if (!legacyBackupAvailable) return null;
+
+  return (
+    <section
+      role="status"
+      className="mb-5 flex flex-col gap-3 rounded-2xl border border-amber/30 bg-surface-elevated p-4 shadow-soft sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div className="min-w-0">
+        <div className="text-sm font-semibold">An older browser backup was found</div>
+        <p className="mt-1 max-w-3xl text-xs leading-relaxed text-muted-foreground">
+          It may contain information from another account. Import it only if you recognise the data.
+          Existing account records are merged and take priority when records share an ID.
+        </p>
+      </div>
+      <div className="flex shrink-0 gap-2">
+        <button
+          onClick={importLegacyBackup}
+          className="rounded-xl bg-emerald px-3 py-2 text-xs font-semibold text-white"
+        >
+          Import and merge
+        </button>
+        <button
+          onClick={dismissLegacyBackup}
+          className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-accent"
+        >
+          Dismiss
+        </button>
+      </div>
+    </section>
   );
 }
 
