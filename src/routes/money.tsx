@@ -6,7 +6,7 @@ import { OnboardingModal } from "@/components/OnboardingModal";
 import { ImportTransactions } from "@/components/ImportTransactions";
 import { useFinance } from "@/lib/finance-store";
 import { accountAllocationView } from "@/lib/allocations";
-import { computeMetrics, formatMoney } from "@/lib/finance-utils";
+import { computeMetrics, convertBetweenCurrencies, formatMoney } from "@/lib/finance-utils";
 import type {
   AccountType,
   Budget,
@@ -15,6 +15,7 @@ import type {
   Transaction,
   TxType,
   ExchangeRateSet,
+  Profile,
 } from "@/lib/finance-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -321,6 +322,7 @@ function Money() {
                 <AddTxDialog
                   accounts={state.accounts}
                   incomeSources={state.incomeSources}
+                  profile={state.profile}
                   onAdd={addTransaction}
                 />
               </div>
