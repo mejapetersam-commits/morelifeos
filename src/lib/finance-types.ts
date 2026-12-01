@@ -42,6 +42,7 @@ export interface Transaction {
   amount: number;
   category: Category | string;
   accountId: string;
+  goalId?: string;
   toAccountId?: string;
   /** Amount credited to the destination account for cross-currency transfers. */
   toAmount?: number;
