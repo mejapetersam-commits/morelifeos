@@ -877,7 +877,15 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [state, syncStatus, hydrated, legacyBackupAvailable, storageKey, dismissedBackupKey],
   );
 
-  return <FinanceContext.Provider value={api}>{children}</FinanceContext.Provider>;
+  return (
+    <FinanceContext.Provider value={api}>
+      {hydrated ? children : (
+        <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground" aria-busy="true">
+          Loading your MoreLifeOS workspace…
+        </div>
+      )}
+    </FinanceContext.Provider>
+  );
 }
 
 export function useFinance() {
