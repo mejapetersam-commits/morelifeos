@@ -34,6 +34,7 @@ const LEGACY_PERSONAL_OS_KEY = "morelifeos:personal-os:v1";
 
 const defaultProfile: Profile = {
   currency: "KSh",
+  exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1 } },
   monthlyIncome: 0,
   fixedExpenses: 0,
   variableExpenses: 0,
@@ -78,6 +79,10 @@ function normalizeFinanceState(value: unknown): FinanceState {
       ...defaultProfile,
       ...(parsed.profile ?? {}),
       vision: Array.isArray(parsed.profile?.vision) ? parsed.profile.vision : [],
+      exchangeRates: parsed.profile?.exchangeRates ?? {
+        baseCurrency: parsed.profile?.currency ?? defaultProfile.currency,
+        rates: { [parsed.profile?.currency ?? defaultProfile.currency]: 1 },
+      },
     },
     accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
     transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
@@ -90,6 +95,7 @@ function normalizeFinanceState(value: unknown): FinanceState {
     inbox: Array.isArray(parsed.inbox) ? parsed.inbox : [],
     decisions: Array.isArray(parsed.decisions) ? parsed.decisions : [],
     allocations: Array.isArray(parsed.allocations) ? parsed.allocations : [],
+    debts: Array.isArray(parsed.debts) ? parsed.debts : [],
     personalOS: personal
       ? {
           ...personalDefaults,
