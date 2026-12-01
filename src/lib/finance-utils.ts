@@ -1110,7 +1110,7 @@ export interface EmergencyFundCoverage {
 export function computeEmergencyFundCoverage(state: FinanceState, targetMonths = 3): EmergencyFundCoverage {
   const essentialMonthlySpend = state.budgets.filter((budget) => budget.essential).reduce((sum, budget) => sum + budget.monthlyLimit, 0);
   const metrics = computeMetrics(state);
-  const target = Math.max(1, targetMonths);
+  const target = Number.isFinite(targetMonths) ? Math.max(1, targetMonths) : 3;
   const targetAmount = essentialMonthlySpend * target;
   return {
     essentialMonthlySpend,
@@ -1180,7 +1180,8 @@ export function computeCashFlowForecast(state: FinanceState, horizon = 3, now = 
   let closingCash = startingCash;
   const months: CashFlowForecastMonth[] = [];
 
-  for (let index = 1; index <= Math.max(1, Math.min(12, Math.floor(horizon))); index++) {
+  const forecastHorizon = Number.isFinite(horizon) ? Math.max(1, Math.min(12, Math.floor(horizon))) : 3;
+  for (let index = 1; index <= forecastHorizon; index++) {
     const start = new Date(now.getFullYear(), now.getMonth() + index, 1);
     const end = new Date(now.getFullYear(), now.getMonth() + index + 1, 1);
     const pipelineIncome = state.opportunities
