@@ -212,7 +212,9 @@ function LegacyBackupNotice() {
           Existing account records are merged and take priority when records share an ID.
         </p>
       </div>
-      <div className="flex shrink-0 gap-2">
+      <div className="flex shrink-0 flex-col items-end gap-1.5">
+        {!canImport && <span className="text-[10px] text-muted-foreground">Waiting for account sync before import.</span>}
+        <div className="flex gap-2">
         <button
           onClick={importLegacyBackup}
           disabled={!canImport}
@@ -226,6 +228,7 @@ function LegacyBackupNotice() {
         >
           Not now
         </button>
+        </div>
       </div>
     </section>
   );
