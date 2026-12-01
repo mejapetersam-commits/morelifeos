@@ -25,6 +25,12 @@ function keyFromDateNumber(value: number): string {
   return new Date(value * 86_400_000).toISOString().slice(0, 10);
 }
 
+export function addDaysToDateKey(date: string, days: number): string {
+  const value = dateNumber(date);
+  if (!Number.isFinite(value)) return date;
+  return keyFromDateNumber(value + Math.trunc(days));
+}
+
 export type ChallengeStats = {
   elapsedDays: number;
   daysRemaining: number;
