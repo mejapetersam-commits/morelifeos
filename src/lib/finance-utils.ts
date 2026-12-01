@@ -525,10 +525,10 @@ export function calculateDebtPayoffPlan(
   const schedule: DebtPayoffPlan["schedule"] = [];
   let totalInterest = 0;
   let totalPaid = 0;
-  let monthsToPayoff: number | null = balances.length === 0 ? 0 : null;
+  let monthsToPayoff: number | null = balances.length === 0 && missingFx.size === 0 ? 0 : null;
 
   if (balances.length === 0) {
-    return { strategy, monthsToPayoff, payoffDate: startDate.toISOString(), totalInterest, totalPaid, schedule, missingFxCurrencies: Array.from(missingFx).sort() };
+    return { strategy, monthsToPayoff, payoffDate: monthsToPayoff === 0 ? startDate.toISOString() : null, totalInterest, totalPaid, schedule, missingFxCurrencies: Array.from(missingFx).sort() };
   }
 
   const extra = Math.max(0, Number.isFinite(extraMonthlyPayment) ? extraMonthlyPayment : 0);
