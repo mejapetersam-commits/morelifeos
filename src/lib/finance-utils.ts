@@ -372,6 +372,50 @@ export function generateInsights(state: FinanceState, m: FinanceMetrics): Insigh
     });
   }
 
+  const personal = state.personalOS;
+  if (personal) {
+    const timezone = personal.calendar.timezone || "Africa/Nairobi";
+    const dateKey = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+    const todayKey = dateKey(new Date());
+    const overdueTasks = personal.tasks.filter((task) => task.dueDate && task.dueDate < todayKey && !task.done && task.status !== "completed" && task.status !== "cancelled");
+    if (overdueTasks.length > 0) {
+      out.push({
+        id: "execution-overdue-tasks",
+        tone: "attention",
+        observation: `${overdueTasks.length} task(s) are overdue.`,
+        explanation: "Unreviewed overdue tasks make the daily plan less reliable. Reschedule, complete, or cancel them deliberately.",
+        options: ["Review overdue tasks", "Rebuild today’s priorities", "Reschedule blocked work"],
+      });
+    }
+    const weekAgo = new Date();
+    weekAgo.setDate(weekAgo.getDate() - 7);
+    const weekAgoKey = dateKey(weekAgo);
+    const missedRoutineCheckIns = personal.routineCheckIns.filter((item) => item.date >= weekAgoKey && item.date <= todayKey && item.status === "missed");
+    if (missedRoutineCheckIns.length >= 3) {
+      out.push({
+        id: "execution-routine-consistency",
+        tone: "attention",
+        observation: `${missedRoutineCheckIns.length} routine check-ins were missed in the last seven days.`,
+        explanation: "The current routine load may not fit the available time. Reduce or reschedule commitments rather than repeatedly carrying them forward.",
+        options: ["Review active routines", "Reduce the daily commitment load", "Adjust routine schedules"],
+      });
+    }
+    const staleGoals = state.goals.filter((goal) => {
+      if (!["active", "in progress"].includes((goal.status ?? "").toLowerCase())) return false;
+      const lastProgress = goal.progressHistory?.at(-1)?.date ?? goal.createdAt.slice(0, 10);
+      const age = (new Date(todayKey).getTime() - new Date(lastProgress).getTime()) / 86_400_000;
+      return Number.isFinite(age) && age >= 14;
+    });
+    if (staleGoals.length > 0) {
+      out.push({
+        id: "growth-stale-goals",
+        tone: "attention",
+        observation: `${staleGoals.length} active goal(s) have had no progress update for at least two weeks.`,
+        explanation: "A goal without a next action tends to become background noise. Choose a small milestone or deliberately pause it.",
+        options: ["Review inactive goals", "Create a next milestone", "Pause goals that no longer matter"],
+      });
+    }
+  }
   if (out.length === 0) {
     out.push({
       id: "quiet",
