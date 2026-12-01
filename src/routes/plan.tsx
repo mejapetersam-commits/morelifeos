@@ -378,7 +378,6 @@ function Plan() {
         startDate: today,
         checkIns: [],
         completedAt: undefined,
-        pausedAt: undefined,
       },
     });
     toast.success("Challenge reset. Review your rules and activate when ready.");
