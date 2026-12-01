@@ -104,6 +104,7 @@ export interface ReviewFinanceSnapshot {
   topCategory: string | null;
   topCategoryAmount: number;
   txCount: number;
+  goalContributions: { goalId: string; goalName: string; amount: number }[];
   missingFxCurrencies: string[];
 }
 
