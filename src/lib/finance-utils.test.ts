@@ -153,6 +153,22 @@ describe("computeMetrics", () => {
     expect(computeMetrics(state).netWorth).toBe(7_000);
   });
 
+  it("subtracts itemised debts after converting them to the profile currency", () => {
+    const state = makeState({
+      profile: {
+        ...makeState().profile,
+        exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } },
+      },
+      accounts: [makeAccount({ balance: 50_000 })],
+      debts: [
+        { id: "d1", name: "Personal loan", type: "loan", balance: 100, currency: "USD", annualInterestRate: 12, minimumPayment: 10, createdAt: "", updatedAt: "" },
+      ],
+    });
+    const metrics = computeMetrics(state);
+    expect(metrics.totalDebt).toBe(13_000);
+    expect(metrics.netWorth).toBe(37_000);
+  });
+
   it("does not count profile.investments toward net worth — real investment accounts are the source of truth, not the legacy onboarding figure", () => {
     // Regression test: this field used to be added on top of real
     // investment account balances, producing a phantom Net Worth number
