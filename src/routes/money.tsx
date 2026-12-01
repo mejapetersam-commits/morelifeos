@@ -223,6 +223,7 @@ function Money() {
                       <div className="absolute right-4 top-4 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                         <EditAccountDialog
                           account={a}
+                          currencyLocked={state.transactions.some((transaction) => transaction.accountId === a.id || transaction.toAccountId === a.id)}
                           onSave={(patch) => updateAccount(a.id, patch)}
                         />
                         <button
