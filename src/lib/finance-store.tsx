@@ -787,18 +787,58 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           };
         }),
       addGoal: (g) =>
-        setState((s) => ({
-          ...s,
-          goals: [
-            ...s.goals,
-            { ...g, kind: g.kind ?? "financial", id: uid(), createdAt: new Date().toISOString() },
-          ],
-        })),
+        setState((s) => {
+          const now = new Date().toISOString();
+          const kind = g.kind ?? "financial";
+          const initialProgress = kind === "financial"
+            ? (g.target > 0 ? Math.round((g.saved / g.target) * 100) : 0)
+            : (g.progress ?? 0);
+          return {
+            ...s,
+            goals: [
+              ...s.goals,
+              {
+                ...g,
+                kind,
+                id: uid(),
+                createdAt: now,
+                updatedAt: now,
+                progressHistory: g.progressHistory ?? [{ date: now.slice(0, 10), progress: Math.max(0, Math.min(100, initialProgress)), updatedAt: now }],
+              },
+            ],
+          };
+        }),
       updateGoal: (id, patch) =>
-        setState((s) => ({
-          ...s,
-          goals: s.goals.map((g) => (g.id === id ? { ...g, ...patch } : g)),
-        })),
+        setState((s) => {
+          const now = new Date().toISOString();
+          const date = now.slice(0, 10);
+          return {
+            ...s,
+            goals: s.goals.map((goal) => {
+              if (goal.id !== id) return goal;
+              const nextProgress = patch.progress !== undefined
+                ? patch.progress
+                : patch.status === "Completed" && goal.kind === "personal"
+                  ? 100
+                  : undefined;
+              let progressHistory = goal.progressHistory ?? [];
+              if (nextProgress !== undefined) {
+                const entry = { date, progress: Math.max(0, Math.min(100, nextProgress)), updatedAt: now };
+                const existingIndex = progressHistory.findIndex((item) => item.date === date);
+                progressHistory = existingIndex >= 0
+                  ? progressHistory.map((item, index) => index === existingIndex ? entry : item)
+                  : [...progressHistory, entry];
+              }
+              return {
+                ...goal,
+                ...patch,
+                ...(nextProgress !== undefined ? { progress: Math.max(0, Math.min(100, nextProgress)) } : {}),
+                progressHistory,
+                updatedAt: now,
+              };
+            }),
+          };
+        }),
       removeGoal: (id) =>
         setState((s) => ({
           ...s,
