@@ -1062,15 +1062,20 @@ function AddTxDialog({
 
 function EditTransactionDialog({
   transaction,
+  accounts,
+  profile,
   onSave,
 }: {
   transaction: Transaction;
+  accounts: { id: string; currency: string }[];
+  profile: Profile;
   onSave: (patch: Partial<Omit<Transaction, "id">>) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<TxType>(transaction.type);
   const [amount, setAmount] = useState(String(transaction.amount));
-  const [category, setCategory] = useState(String(transaction.category));
+  const [toAmount, setToAmount] = useState(String(transaction.toAmount ?? transaction.amount));
+  const [category, setCategory = useState(String(transaction.category));
   const [date, setDate] = useState(transaction.date.slice(0, 10));
   const [description, setDescription] = useState(transaction.description || "");
   const uid = useId();
@@ -1079,6 +1084,7 @@ function EditTransactionDialog({
     if (next) {
       setType(transaction.type);
       setAmount(String(transaction.amount));
+      setToAmount(String(transaction.toAmount ?? transaction.amount));
       setCategory(String(transaction.category));
       setDate(transaction.date.slice(0, 10));
       setDescription(transaction.description || "");
@@ -1086,11 +1092,15 @@ function EditTransactionDialog({
     setOpen(next);
   };
 
+  const sourceAccount = accounts.find((account) => account.id === transaction.accountId);
+  const destinationAccount = accounts.find((account) => account.id === transaction.toAccountId);
+  const differentCurrencies = Boolean(sourceAccount && destinationAccount && sourceAccount.currency !== destinationAccount.currency);
   const submit = () => {
-    if (!amount || Number(amount) <= 0) return;
+    if (!amount || Number(amount) <= 0 || (differentCurrencies && !(Number(toAmount) > 0))) return;
     onSave({
       type,
       amount: Number(amount),
+      toAmount: differentCurrencies ? Number(toAmount) : undefined,
       category: type === "income" ? "Income" : category,
       date: new Date(date).toISOString(),
       description: description.trim() || undefined,
@@ -1133,7 +1143,7 @@ function EditTransactionDialog({
           )}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label htmlFor={`${uid}-amount`}>Amount</Label>
+              <Label htmlFor={`${uid}-amount`}>Amount ({sourceAccount?.currency ?? profile.currency})</Label>
               <Input
                 id={`${uid}-amount`}
                 inputMode="numeric"
@@ -1151,6 +1161,12 @@ function EditTransactionDialog({
               />
             </div>
           </div>
+          {differentCurrencies && destinationAccount && (
+            <div className="space-y-1.5">
+              <Label htmlFor={uid + "-to-amount"}>Amount received ({destinationAccount.currency})</Label>
+              <Input id={uid + "-to-amount"} type="number" min="0.01" step="any" value={toAmount} onChange={(event) => setToAmount(event.target.value)} />
+            </div>
+          )}
           {type !== "income" && type !== "transfer" && (
             <div className="space-y-1.5">
               <Label htmlFor={`${uid}-category`}>Category</Label>
