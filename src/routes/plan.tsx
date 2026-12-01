@@ -184,6 +184,8 @@ function Plan() {
   const today = getDateKey(new Date(), timezone);
   const personalGoals = financeState.goals.filter((goal) => goal.kind === "personal");
   const tasks = [...data.tasks].sort((a, b) => {
+    if (a.status === "cancelled" && b.status !== "cancelled") return 1;
+    if (b.status === "cancelled" && a.status !== "cancelled") return -1;
     if (a.done !== b.done) return Number(a.done) - Number(b.done);
     return (a.dueDate || "9999-12-31").localeCompare(b.dueDate || "9999-12-31");
   });
