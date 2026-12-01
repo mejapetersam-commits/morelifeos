@@ -52,12 +52,15 @@ export function calculateChallengeStats(
     checkIns?: ChallengeCheckIn[];
     missedDayRule?: MissedDayRule;
     recoveryDaysAllowed?: number;
+    active?: boolean;
+    pausedAt?: string;
   },
   today: string,
 ): ChallengeStats {
   const duration = Math.max(1, Math.floor(challenge.duration || 1));
   const start = dateNumber(challenge.startDate || today);
-  const todayNumber = dateNumber(today);
+  const effectiveToday = challenge.active === false && challenge.pausedAt ? challenge.pausedAt : today;
+  const todayNumber = dateNumber(effectiveToday);
   if (!Number.isFinite(start) || !Number.isFinite(todayNumber)) {
     return {
       elapsedDays: 0, daysRemaining: duration, completedDays: 0, partialDays: 0,
@@ -75,7 +78,7 @@ export function calculateChallengeStats(
   const partialDays = dates.filter((date) => records.get(date)?.status === "partial").length;
   const missedDays = dates.filter((date) => {
     const record = records.get(date);
-    return record?.status === "missed" || (!record && date < today);
+    return record?.status === "missed" || (!record && date < effectiveToday);
   }).length;
   const completionRate = elapsedDays ? Math.round((completedDays / elapsedDays) * 100) : 0;
   const rule = challenge.missedDayRule ?? "break_streak";
@@ -126,7 +129,7 @@ export function calculateChallengeStats(
     currentStreak,
     longestStreak,
     failed: rule === "restart" && missedDays + partialDays > 0,
-    expired: todayNumber > end && completedDays < duration,
+    expired: rule !== "restart" && todayNumber > end && completedDays < duration,
     finished: elapsedDays === duration && completedDays === duration,
   };
 }
