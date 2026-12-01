@@ -1254,7 +1254,7 @@ export function computeWeekSummary(state: FinanceState, weekStart: Date): WeekSu
   }
   const goalContributionMap = new Map<string, number>();
   for (const item of converted) {
-    if (item.transaction.type !== "expense" || !item.transaction.goalId) continue;
+    if (item.transaction.type !== "expense" || !item.transaction.goalId || item.amount <= 0) continue;
     goalContributionMap.set(item.transaction.goalId, (goalContributionMap.get(item.transaction.goalId) ?? 0) + item.amount);
   }
   const goalContributions = Array.from(goalContributionMap.entries()).map(([goalId, amount]) => ({
