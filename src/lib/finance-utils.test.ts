@@ -556,6 +556,21 @@ describe("computeWeekSummary", () => {
 
 // ─── monthlySeries ──────────────────────────────────────────────────────
 
+describe("weekly financial goal contributions", () => {
+  it("groups contributions by linked goal in the profile currency", () => {
+    const state = makeState({
+      profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } } },
+      accounts: [makeAccount({ id: "usd", currency: "USD" })],
+      goals: [{ id: "g1", name: "Emergency fund", target: 20_000, saved: 0, deadline: "", createdAt: "", kind: "financial" }],
+      transactions: [
+        makeTx({ id: "contribution", type: "expense", accountId: "usd", amount: 10, goalId: "g1", date: new Date().toISOString() }),
+      ],
+    });
+    const summary = computeWeekSummary(state, new Date());
+    expect(summary.goalContributions).toEqual([{ goalId: "g1", goalName: "Emergency fund", amount: 1_300 }]);
+  });
+});
+
 describe("computeWeekSummary FX conversion", () => {
   it("converts weekly income and expenses to the profile currency", () => {
     const now = new Date();
