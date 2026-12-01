@@ -608,6 +608,21 @@ describe("monthlySeries", () => {
 
 // ─── computePipelineMetrics ─────────────────────────────────────────────
 
+describe("monthlySeries FX conversion", () => {
+  it("uses account currency and transaction rate snapshots when supplied", () => {
+    const series = monthlySeries([
+      makeTx({ id: "usd-inc", type: "income", accountId: "usd", amount: 10, date: thisMonth(1) }),
+      makeTx({ id: "usd-exp", type: "expense", accountId: "usd", amount: 2, date: thisMonth(1) }),
+    ], 1, [makeAccount({ id: "usd", currency: "USD" })], {
+      ...makeState().profile,
+      exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } },
+    });
+    expect(series[0].income).toBe(1_300);
+    expect(series[0].expenses).toBe(260);
+    expect(series[0].net).toBe(1_040);
+  });
+});
+
 describe("computePipelineMetrics", () => {
   it("buckets opportunities by status correctly and computes a sane conversion rate", () => {
     const state = makeState({
