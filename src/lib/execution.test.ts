@@ -31,6 +31,19 @@ describe("execution date and consistency calculations", () => {
     expect(stats.completionRate).toBe(50);
   });
 
+  it("fails a restart-rule challenge after a partial day", () => {
+    const stats = calculateChallengeStats({
+      duration: 3,
+      startDate: "2026-12-01",
+      missedDayRule: "restart",
+      checkIns: [
+        { id: "1", date: "2026-12-01", commitmentIds: ["a"], status: "partial", createdAt: "" },
+      ],
+    }, "2026-12-02");
+    expect(stats.failed).toBe(true);
+    expect(stats.partialDays).toBe(1);
+  });
+
   it("allows the configured recovery day without treating it as a completed day", () => {
     const stats = calculateChallengeStats({
       duration: 5,
