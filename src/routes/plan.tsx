@@ -199,7 +199,7 @@ function Plan() {
   const selectedDateRecord = data.challenge.checkIns.find((item) => item.date === checkInDate);
 
   useEffect(() => {
-    setTaskDueDate((current) => current || today);
+    setTaskDueDate(today);
     setCheckInDate(today);
   }, [today]);
 
