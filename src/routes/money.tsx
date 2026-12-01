@@ -6,7 +6,7 @@ import { OnboardingModal } from "@/components/OnboardingModal";
 import { ImportTransactions } from "@/components/ImportTransactions";
 import { useFinance } from "@/lib/finance-store";
 import { accountAllocationView } from "@/lib/allocations";
-import { calculateDebtPayoffPlan, computeMetrics, convertBetweenCurrencies, formatMoney } from "@/lib/finance-utils";
+import { calculateDebtPayoffPlan, computeMetrics, convertBetweenCurrencies, convertToBase, formatMoney } from "@/lib/finance-utils";
 import type {
   AccountType,
   Budget,
@@ -573,6 +573,122 @@ function EmptyState({ text }: { text: string }) {
   );
 }
 
+function DebtManagement({ debts, profile, legacyDebt, onAdd, onUpdate, onRemove }: {
+  debts: Debt[];
+  profile: Profile;
+  legacyDebt: number;
+  onAdd: (debt: Omit<Debt, "id" | "createdAt" | "updatedAt">) => void;
+  onUpdate: (id: string, patch: Partial<Debt>) => void;
+  onRemove: (id: string) => void;
+}) {
+  const [extraPayment, setExtraPayment] = useState("0");
+  const [strategy, setStrategy] = useState<"snowball" | "avalanche">("avalanche");
+  const plan = calculateDebtPayoffPlan(debts, profile, Number(extraPayment) || 0, strategy);
+  const missingFx = new Set<string>(plan.missingFxCurrencies);
+  const trackedDebt = debts.reduce((sum, debt) => {
+    const amount = convertToBase(debt.balance, debt.currency, profile);
+    if (amount === null) { missingFx.add(debt.currency); return sum; }
+    return sum + amount;
+  }, 0);
+  const totalDebt = legacyDebt + trackedDebt;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-display text-lg font-semibold">Debt overview</h2>
+          <p className="text-xs text-muted-foreground">Track liabilities and compare repayment strategies.</p>
+        </div>
+        <AddDebtDialog defaultCurrency={profile.currency} onAdd={onAdd} />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-xl bg-surface-elevated p-4"><p className="text-xs text-muted-foreground">Total liabilities</p><p className="mt-1 font-display text-xl font-semibold num">{formatMoney(totalDebt, profile.currency)}</p>{missingFx.size > 0 && <p className="mt-1 text-xs text-coral">Partial — missing {Array.from(missingFx).join(", ")}</p>}</div>
+        <div className="rounded-xl bg-surface-elevated p-4"><p className="text-xs text-muted-foreground">Itemised debts</p><p className="mt-1 font-display text-xl font-semibold num">{debts.length}</p><p className="mt-1 text-xs text-muted-foreground">Tracked separately</p></div>
+        <div className="rounded-xl bg-surface-elevated p-4"><p className="text-xs text-muted-foreground">Unitemised legacy debt</p><p className="mt-1 font-display text-xl font-semibold num">{formatMoney(legacyDebt, profile.currency)}</p><p className="mt-1 text-xs text-muted-foreground">Included in net worth, not payoff projections</p></div>
+      </div>
+      {debts.length === 0 ? (
+        <EmptyState text="No individual debts tracked yet. Add a loan, credit card, or SACCO balance to model repayments." />
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2">
+          {debts.map((debt) => (
+            <div key={debt.id} className="rounded-xl border border-border bg-surface-elevated p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div><p className="font-semibold">{debt.name}</p><p className="text-xs text-muted-foreground">{debt.lender || debt.type.replace("_", " ")}</p></div>
+                <div className="flex gap-1"><EditDebtDialog debt={debt} onSave={(patch) => onUpdate(debt.id, patch)} /><button onClick={() => onRemove(debt.id)} className="rounded-lg p-2 text-muted-foreground hover:bg-accent" aria-label="Delete debt"><Trash2 className="h-4 w-4" /></button></div>
+              </div>
+              <p className="mt-4 font-display text-xl font-semibold num">{formatMoney(debt.balance, debt.currency)}</p>
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"><span>{debt.annualInterestRate}% APR</span><span>Minimum {formatMoney(debt.minimumPayment, debt.currency)}/mo</span>{debt.dueDay ? <span>Due day {debt.dueDay}</span> : null}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {debts.length > 0 && (
+        <div className="rounded-2xl border border-border bg-surface-elevated p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h3 className="font-display text-base font-semibold">Repayment planner</h3><p className="text-xs text-muted-foreground">Compare payoff order using the same monthly payment budget.</p></div>
+            <div className="flex gap-1 rounded-lg bg-surface p-1">
+              <button onClick={() => setStrategy("avalanche")} className={`rounded-md px-3 py-1.5 text-xs ${strategy === "avalanche" ? "bg-surface-elevated font-semibold shadow-sm" : "text-muted-foreground"}`}>Avalanche</button>
+              <button onClick={() => setStrategy("snowball")} className={`rounded-md px-3 py-1.5 text-xs ${strategy === "snowball" ? "bg-surface-elevated font-semibold shadow-sm" : "text-muted-foreground"}`}>Snowball</button>
+            </div>
+          </div>
+          <div className="mt-4 max-w-xs space-y-1.5"><Label htmlFor="debt-extra-payment">Extra monthly payment ({profile.currency})</Label><Input id="debt-extra-payment" type="number" min="0" value={extraPayment} onChange={(event) => setExtraPayment(event.target.value)} /></div>
+          {plan.missingFxCurrencies.length > 0 ? <p className="mt-4 text-sm text-coral">Add exchange rates for {plan.missingFxCurrencies.join(", ")} before this plan can include every debt.</p> : plan.monthsToPayoff === null ? <p className="mt-4 text-sm text-coral">Current minimums and extra payment do not reduce the balances. Increase the payment or review the interest rates.</p> : <div className="mt-5 grid gap-3 sm:grid-cols-3"><div><p className="text-xs text-muted-foreground">Estimated payoff</p><p className="mt-1 font-display text-xl font-semibold">{plan.monthsToPayoff === 0 ? "Already clear" : `${plan.monthsToPayoff} months`}</p></div><div><p className="text-xs text-muted-foreground">Projected interest</p><p className="mt-1 font-display text-xl font-semibold num">{formatMoney(plan.totalInterest, profile.currency)}</p></div><div><p className="text-xs text-muted-foreground">Total paid</p><p className="mt-1 font-display text-xl font-semibold num">{formatMoney(plan.totalPaid, profile.currency)}</p></div></div>}
+          {plan.schedule.length > 0 && <div className="mt-5 overflow-x-auto"><table className="w-full text-left text-xs"><thead className="text-muted-foreground"><tr><th className="py-2">Month</th><th className="py-2 text-right">Payment</th><th className="py-2 text-right">Interest</th><th className="py-2 text-right">Remaining</th></tr></thead><tbody>{plan.schedule.slice(0, 6).map((row) => <tr key={row.month} className="border-t border-border/60"><td className="py-2">{row.month}</td><td className="py-2 text-right num">{formatMoney(row.paid, profile.currency)}</td><td className="py-2 text-right num">{formatMoney(row.interest, profile.currency)}</td><td className="py-2 text-right num">{formatMoney(row.remaining, profile.currency)}</td></tr>)}</tbody></table></div>}
+          <p className="mt-4 text-xs text-muted-foreground">Projection only. Balances and minimum payments are manually maintained; update each balance after making repayments. Interest is estimated monthly and excludes fees or rate changes.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AddDebtDialog({ defaultCurrency, onAdd }: {
+  defaultCurrency: string;
+  onAdd: (debt: Omit<Debt, "id" | "createdAt" | "updatedAt">) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [lender, setLender] = useState("");
+  const [type, setType] = useState<Debt["type"]>("loan");
+  const [balance, setBalance] = useState("");
+  const [currency, setCurrency] = useState(defaultCurrency);
+  const [rate, setRate] = useState("");
+  const [minimum, setMinimum] = useState("");
+  const [dueDay, setDueDay] = useState("");
+  const submit = () => {
+    if (!name.trim() || Number(balance) <= 0 || Number(rate) < 0 || Number(minimum) < 0) return;
+    onAdd({ name: name.trim(), lender: lender.trim() || undefined, type, balance: Number(balance), currency: currency.trim() || defaultCurrency, annualInterestRate: Number(rate) || 0, minimumPayment: Number(minimum) || 0, dueDay: dueDay ? Math.min(31, Math.max(1, Number(dueDay))) : undefined });
+    setName(""); setLender(""); setBalance(""); setRate(""); setMinimum(""); setDueDay(""); setCurrency(defaultCurrency); setOpen(false);
+  };
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild><Button size="sm"><Plus className="mr-2 h-4 w-4" /> Add debt</Button></DialogTrigger>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Add a debt</DialogTitle></DialogHeader>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5"><Label htmlFor="debt-name">Name</Label><Input id="debt-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Personal loan" /></div>
+          <div className="space-y-1.5"><Label htmlFor="debt-lender">Lender (optional)</Label><Input id="debt-lender" value={lender} onChange={(event) => setLender(event.target.value)} placeholder="Bank or SACCO" /></div>
+          <div className="space-y-1.5"><Label>Type</Label><Select value={type} onValueChange={(value) => setType(value as Debt["type"])}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="loan">Loan</SelectItem><SelectItem value="credit_card">Credit card</SelectItem><SelectItem value="sacco">SACCO</SelectItem><SelectItem value="other">Other</SelectItem></SelectContent></Select></div>
+          <div className="space-y-1.5"><Label htmlFor="debt-currency">Currency</Label><Input id="debt-currency" value={currency} onChange={(event) => setCurrency(event.target.value)} /></div>
+          <div className="space-y-1.5"><Label htmlFor="debt-balance">Outstanding balance</Label><Input id="debt-balance" type="number" min="0" value={balance} onChange={(event) => setBalance(event.target.value)} /></div>
+          <div className="space-y-1.5"><Label htmlFor="debt-rate">Annual interest rate (%)</Label><Input id="debt-rate" type="number" min="0" step="any" value={rate} onChange={(event) => setRate(event.target.value)} /></div>
+          <div className="space-y-1.5"><Label htmlFor="debt-minimum">Minimum monthly payment</Label><Input id="debt-minimum" type="number" min="0" value={minimum} onChange={(event) => setMinimum(event.target.value)} /></div>
+          <div className="space-y-1.5"><Label htmlFor="debt-due-day">Due day (optional)</Label><Input id="debt-due-day" type="number" min="1" max="31" value={dueDay} onChange={(event) => setDueDay(event.target.value)} /></div>
+        </div>
+        <Button onClick={submit} disabled={!name.trim() || !(Number(balance) > 0) || Number(rate) < 0 || Number(minimum) < 0} className="mt-4 w-full">Save debt</Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function EditDebtDialog({ debt, onSave }: { debt: Debt; onSave: (patch: Partial<Debt>) => void }) {
+  const [open, setOpen] = useState(false);
+  const [balance, setBalance] = useState(String(debt.balance));
+  const [rate, setRate] = useState(String(debt.annualInterestRate));
+  const [minimum, setMinimum] = useState(String(debt.minimumPayment));
+  const openWithReset = (next: boolean) => { if (next) { setBalance(String(debt.balance)); setRate(String(debt.annualInterestRate)); setMinimum(String(debt.minimumPayment)); } setOpen(next); };
+  const submit = () => { if (Number(balance) < 0 || Number(rate) < 0 || Number(minimum) < 0) return; onSave({ balance: Number(balance), annualInterestRate: Number(rate), minimumPayment: Number(minimum) }); setOpen(false); };
+  return <Dialog open={open} onOpenChange={openWithReset}><DialogTrigger asChild><button className="rounded-lg p-2 text-muted-foreground hover:bg-accent" aria-label="Edit debt"><Pencil className="h-4 w-4" /></button></DialogTrigger><DialogContent><DialogHeader><DialogTitle>Update {debt.name}</DialogTitle></DialogHeader><div className="space-y-3"><div className="space-y-1.5"><Label htmlFor={"debt-edit-balance-" + debt.id}>Outstanding balance ({debt.currency})</Label><Input id={"debt-edit-balance-" + debt.id} type="number" min="0" value={balance} onChange={(event) => setBalance(event.target.value)} /></div><div className="space-y-1.5"><Label htmlFor={"debt-edit-rate-" + debt.id}>Annual interest rate (%)</Label><Input id={"debt-edit-rate-" + debt.id} type="number" min="0" step="any" value={rate} onChange={(event) => setRate(event.target.value)} /></div><div className="space-y-1.5"><Label htmlFor={"debt-edit-minimum-" + debt.id}>Minimum monthly payment</Label><Input id={"debt-edit-minimum-" + debt.id} type="number" min="0" value={minimum} onChange={(event) => setMinimum(event.target.value)} /></div></div><Button onClick={submit} className="mt-4 w-full">Save changes</Button></DialogContent></Dialog>;
+}
 function ExchangeRatesDialog({
   baseCurrency, currencies, value, onSave,
 }: {
