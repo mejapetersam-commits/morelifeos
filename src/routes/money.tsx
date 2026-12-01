@@ -520,7 +520,7 @@ function Money() {
                           {new Date(r.nextDate).toLocaleDateString()}
                         </td>
                         <td className="px-4 py-3 text-right num font-medium">
-                          {formatMoney(r.amount, currency)}
+                          {formatMoney(r.amount, state.accounts.find((account) => account.id === r.accountId)?.currency ?? currency)}
                         </td>
                         <td className="px-4 py-3">
                           <Switch
@@ -1507,7 +1507,7 @@ function AddRecurringDialog({
   accounts,
   onAdd,
 }: {
-  accounts: { id: string; name: string }[];
+  accounts: { id: string; name: string; currency: string }[];
   onAdd: (r: Omit<RecurringTransaction, "id" | "createdAt">) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -1515,6 +1515,7 @@ function AddRecurringDialog({
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("Housing");
   const [accountId, setAccountId] = useState(accounts[0]?.id || "");
+  const selectedAccount = accounts.find((account) => account.id === accountId);
   const [frequency, setFrequency] = useState<RecurrenceFrequency>("monthly");
   const [anchor, setAnchor] = useState("1");
   const [description, setDescription] = useState("");
@@ -1556,7 +1557,7 @@ function AddRecurringDialog({
         </DialogHeader>
         <div className="space-y-4">
           <div className="grid grid-cols-3 gap-2" role="group" aria-label="Transaction type">
-            {(["income", "expense", "investment"] as TxType[]).map((t) => (
+            {(["income", "expense"] as TxType[]).map((t) => (
               <button
                 key={t}
                 onClick={() => setType(t)}
@@ -1573,7 +1574,7 @@ function AddRecurringDialog({
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label htmlFor="rec-amount">Amount</Label>
+              <Label htmlFor="rec-amount">Amount ({selectedAccount?.currency ?? "account currency"})</Label>
               <Input
                 id="rec-amount"
                 inputMode="numeric"
