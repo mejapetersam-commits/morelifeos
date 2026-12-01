@@ -78,7 +78,7 @@ function Reviews() {
       <AppShell>
         <SectionHeader
           title="Weekly review"
-          description="This is not judgment. It's practice. A short pause to notice, learn, and choose."
+          description="Review execution, money, and growth. Learn from the week and choose what changes next."
         />
 
         {dueDecisions.length > 0 && (
@@ -103,10 +103,11 @@ function Reviews() {
           </div>
 
           <WeekStats summary={thisWeek} currency={currency} />
+          {personalLoaded && <ExecutionWeekStats summary={executionThisWeek} />}
 
           <div className="mt-6 grid gap-5 md:grid-cols-2">
             <ReflectField
-              label="What financial decision went well?"
+              label="What went well this week?"
               value={form.wentWell}
               onChange={(v) => setForm({ ...form, wentWell: v })}
             />
