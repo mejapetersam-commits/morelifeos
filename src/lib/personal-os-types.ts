@@ -1,0 +1,76 @@
+export type PlanTask = { id: string; title: string; dueDate: string; priority: "Low" | "Normal" | "High"; done: boolean };
+export type Routine = { id: string; title: string; cadence: string; time: string };
+export type Commitment = { id: string; title: string };
+export type GrowthItem = { id: string; title: string; detail: string; status: string; targetDate: string };
+
+export type PersonalOSData = {
+  tasks: PlanTask[];
+  routines: Routine[];
+  focusTarget: number;
+  challenge: { name: string; duration: number; startDate: string; commitments: Commitment[]; active: boolean };
+  calendar: { embedUrl: string; label: string; timezone: string };
+  growth: { goals: GrowthItem[]; learning: GrowthItem[]; skills: GrowthItem[]; projects: GrowthItem[]; milestones: GrowthItem[] };
+  ai: { provider: string };
+  /** Version of the one-time migration from morelifeos:personal-os:v1. */
+  legacyMigrationVersion?: number;
+};
+
+export function createDefaultPersonalOS(): PersonalOSData {
+  return {
+    tasks: [],
+    routines: [],
+    focusTarget: 2,
+    challenge: { name: "Consistency Challenge", duration: 30, startDate: new Date().toISOString().slice(0, 10), commitments: [], active: false },
+    calendar: { embedUrl: "", label: "My Google Calendar", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Nairobi" },
+    growth: { goals: [], learning: [], skills: [], projects: [], milestones: [] },
+    ai: { provider: "openai" },
+  };
+}
+
+function mergeByIdPreferPrimary<T extends { id: string }>(primary: T[], secondary: T[]): T[] {
+  const items = new Map<string, T>();
+  for (const item of secondary) items.set(item.id, item);
+  for (const item of primary) items.set(item.id, item);
+  return Array.from(items.values());
+}
+
+/**
+ * One-time, non-destructive migration from the former browser-only PersonalOS
+ * store. Existing account data wins on ID collisions; legacy-only records are
+ * retained. Legacy scalar preferences fill the old default configuration.
+ */
+export function mergeLegacyPersonalOS(current: PersonalOSData, legacy: Partial<PersonalOSData>): PersonalOSData {
+  const defaults = createDefaultPersonalOS();
+  const old = {
+    ...defaults,
+    ...legacy,
+    challenge: { ...defaults.challenge, ...legacy.challenge },
+    calendar: { ...defaults.calendar, ...legacy.calendar },
+    growth: { ...defaults.growth, ...legacy.growth },
+    ai: { ...defaults.ai, ...legacy.ai },
+  };
+
+  return {
+    ...current,
+    focusTarget: old.focusTarget ?? current.focusTarget,
+    tasks: mergeByIdPreferPrimary(current.tasks, old.tasks),
+    routines: mergeByIdPreferPrimary(current.routines, old.routines),
+    challenge: {
+      ...current.challenge,
+      ...old.challenge,
+      commitments: mergeByIdPreferPrimary(current.challenge.commitments, old.challenge.commitments),
+    },
+    calendar: { ...current.calendar, ...old.calendar },
+    growth: {
+      ...current.growth,
+      ...old.growth,
+      goals: mergeByIdPreferPrimary(current.growth.goals, old.growth.goals),
+      learning: mergeByIdPreferPrimary(current.growth.learning, old.growth.learning),
+      skills: mergeByIdPreferPrimary(current.growth.skills, old.growth.skills),
+      projects: mergeByIdPreferPrimary(current.growth.projects, old.growth.projects),
+      milestones: mergeByIdPreferPrimary(current.growth.milestones, old.growth.milestones),
+    },
+    ai: { ...current.ai, ...old.ai },
+    legacyMigrationVersion: 1,
+  };
+}
