@@ -47,6 +47,7 @@ export interface Transaction {
   toAmount?: number;
   /** FX rate snapshot: base-currency units per 1 unit of the source account currency. */
   exchangeRateToBase?: number;
+  exchangeRateBaseCurrency?: string;
   date: string; // ISO
   description?: string;
   /** For income transactions only — which income source this came from. */
