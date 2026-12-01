@@ -1387,11 +1387,13 @@ function AddBudgetDialog({
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState(available[0] || "Food");
   const [limit, setLimit] = useState("");
+  const [essential, setEssential] = useState(false);
 
   const submit = () => {
     if (!limit || Number(limit) <= 0) return;
-    onAdd({ category, monthlyLimit: Number(limit) });
+    onAdd({ category, monthlyLimit: Number(limit), essential });
     setLimit("");
+    setEssential(false);
     setOpen(false);
   };
 
