@@ -250,7 +250,9 @@ export function prepareTransaction(state: FinanceState, transaction: Transaction
   return {
     ...transaction,
     toAmount,
-    exchangeRateToBase: transaction.exchangeRateToBase ?? sourceRate ?? undefined,
+    exchangeRateToBase: transaction.exchangeRateBaseCurrency === state.profile.currency && transaction.exchangeRateToBase && transaction.exchangeRateToBase > 0
+      ? transaction.exchangeRateToBase
+      : sourceRate ?? undefined,
     exchangeRateBaseCurrency: state.profile.currency,
   };
 }
