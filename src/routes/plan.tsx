@@ -354,15 +354,26 @@ function Plan() {
   function activateChallenge() {
     if (!data.challenge.commitments.length) return;
     const hasHistory = data.challenge.checkIns.length > 0;
+    const pausedDays = data.challenge.pausedAt
+      ? Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${data.challenge.pausedAt}T00:00:00Z`)) / 86_400_000))
+      : 0;
     update({
       challenge: {
         ...data.challenge,
         active: true,
-        startDate: hasHistory ? data.challenge.startDate : today,
+        startDate: hasHistory
+          ? addDaysToDateKey(data.challenge.startDate, pausedDays)
+          : today,
+        pausedAt: undefined,
         completedAt: undefined,
       },
     });
     toast.success("Challenge activated. Daily check-ins are now enabled.");
+  }
+
+  function pauseChallenge() {
+    update({ challenge: { ...data.challenge, active: false, pausedAt: today } });
+    toast.success("Challenge paused. Its duration will resume when you restart it.");
   }
 
   function restartChallenge() {
@@ -373,6 +384,7 @@ function Plan() {
         startDate: today,
         checkIns: [],
         completedAt: undefined,
+        pausedAt: undefined,
       },
     });
     toast.success("Challenge reset. Review your rules and activate when ready.");
@@ -545,7 +557,7 @@ function Plan() {
               <button onClick={restartChallenge} className="rounded-xl bg-emerald px-4 py-2 text-xs font-semibold text-white">Restart challenge</button>
             ) : (
               <div className="flex flex-wrap gap-2">
-                <button disabled={!data.challenge.commitments.length || challengeStats.finished} onClick={() => data.challenge.active ? update({ challenge: { ...data.challenge, active: false } }) : activateChallenge()} className="rounded-xl bg-emerald px-4 py-2 text-xs font-semibold text-white disabled:opacity-40">{data.challenge.active ? "Pause challenge" : data.challenge.checkIns.length ? "Resume challenge" : "Activate challenge"}</button>
+                <button disabled={!data.challenge.commitments.length || challengeStats.finished} onClick={() => data.challenge.active ? pauseChallenge() : activateChallenge()} className="rounded-xl bg-emerald px-4 py-2 text-xs font-semibold text-white disabled:opacity-40">{data.challenge.active ? "Pause challenge" : data.challenge.checkIns.length ? "Resume challenge" : "Activate challenge"}</button>
                 {!data.challenge.active && data.challenge.checkIns.length > 0 && <button onClick={restartChallenge} className="rounded-xl border border-border px-4 py-2 text-xs font-semibold">Restart from today</button>}
               </div>
             )}
