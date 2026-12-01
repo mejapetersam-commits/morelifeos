@@ -196,8 +196,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 function LegacyBackupNotice() {
-  const { legacyBackupAvailable, importLegacyBackup, dismissLegacyBackup } = useFinance();
+  const { legacyBackupAvailable, importLegacyBackup, dismissLegacyBackup, syncStatus } = useFinance();
   if (!legacyBackupAvailable) return null;
+  const canImport = syncStatus === "synced" || syncStatus === "local";
 
   return (
     <section
@@ -214,7 +215,8 @@ function LegacyBackupNotice() {
       <div className="flex shrink-0 gap-2">
         <button
           onClick={importLegacyBackup}
-          className="rounded-xl bg-emerald px-3 py-2 text-xs font-semibold text-white"
+          disabled={!canImport}
+          className="rounded-xl bg-emerald px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
         >
           Import and merge
         </button>
