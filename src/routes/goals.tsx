@@ -6,6 +6,7 @@ import { OnboardingModal } from "@/components/OnboardingModal";
 import { useFinance } from "@/lib/finance-store";
 import { formatMoney } from "@/lib/finance-utils";
 import { accountAllocationView, goalFunding, validateAllocation } from "@/lib/allocations";
+import { isFinancialGoal } from "@/lib/finance-types";
 import type { Account, Allocation, Goal } from "@/lib/finance-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,6 +50,7 @@ function monthsBetween(a: Date, b: Date) {
 function Goals() {
   const { state, addGoal, updateGoal, removeGoal, contributeToGoal, setAllocation } = useFinance();
   const currency = state.profile.currency;
+  const financialGoals = state.goals.filter(isFinancialGoal);
 
   return (
     <>
@@ -60,7 +62,7 @@ function Goals() {
           action={<AddGoalDialog onAdd={addGoal} />}
         />
 
-        {state.goals.length === 0 ? (
+        {financialGoals.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border bg-surface p-12 text-center">
             <p className="text-sm text-muted-foreground">
               You haven't set a goal yet. Start with something meaningful, such as an emergency fund, an
@@ -69,7 +71,7 @@ function Goals() {
           </div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
-            {state.goals.map((g) => {
+            {financialGoals.map((g) => {
               const funding = goalFunding(g, state.allocations, state.accounts);
               const months = monthsBetween(new Date(), new Date(g.deadline));
               const monthly = Math.max(0, funding.remaining / months);
