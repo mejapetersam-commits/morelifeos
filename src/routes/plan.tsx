@@ -29,6 +29,7 @@ function toLocalInput(value?: string) {
 function GoogleCalendarPanel() {
   const [events, setEvents] = useState<GoogleEvent[]>([]);
   const [connected, setConnected] = useState(false);
+  const [calendarAccess, setCalendarAccess] = useState(false);
   const [configured, setConfigured] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -44,9 +45,10 @@ function GoogleCalendarPanel() {
     setLoading(true);
     try {
       const response = await fetch("/api/google-calendar");
-      const data = await response.json() as { configured?: boolean; connected?: boolean; events?: { items?: GoogleEvent[] }; error?: string };
+      const data = await response.json() as { configured?: boolean; connected?: boolean; calendarAccess?: boolean; events?: { items?: GoogleEvent[] }; error?: string };
       setConfigured(Boolean(data.configured));
       setConnected(Boolean(data.connected));
+      setCalendarAccess(Boolean(data.calendarAccess));
       setEvents(data.events?.items ?? []);
       if (data.error) toast.error(data.error);
     } catch {
@@ -61,6 +63,10 @@ function GoogleCalendarPanel() {
   async function createEvent() {
     if (!title.trim() || !start || !end) {
       toast.error("Add an event title, start and end time.");
+      return;
+    }
+    if (new Date(end).getTime() <= new Date(start).getTime()) {
+      toast.error("The event end must be after its start.");
       return;
     }
     setSaving(true);
@@ -87,6 +93,10 @@ function GoogleCalendarPanel() {
 
   async function saveEdit(event: GoogleEvent) {
     if (!editTitle.trim() || !editStart || !editEnd) return;
+    if (new Date(editEnd).getTime() <= new Date(editStart).getTime()) {
+      toast.error("The event end must be after its start.");
+      return;
+    }
     try {
       const response = await fetch("/api/google-calendar", {
         method: "PATCH",
@@ -128,6 +138,8 @@ function GoogleCalendarPanel() {
         <p className="mt-4 rounded-xl bg-accent/60 p-4 text-xs text-muted-foreground">Google OAuth credentials are not configured yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel, then connect Calendar in Settings.</p>
       ) : !connected ? (
         <p className="mt-4 rounded-xl bg-accent/60 p-4 text-xs text-muted-foreground">Connect your Google account in Settings to load and manage your events here.</p>
+      ) : !calendarAccess ? (
+        <div className="mt-4 rounded-xl bg-accent/60 p-4 text-xs text-muted-foreground">Your Google account is connected, but calendar event permission has not been granted yet.<button onClick={() => window.location.assign("/settings")} className="ml-1 font-semibold text-emerald underline">Grant access in Settings</button></div>
       ) : (
         <>
           <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
