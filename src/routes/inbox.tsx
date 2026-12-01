@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Account, Goal, GoalCategory, Transaction } from "@/lib/finance-types";
 import type { PlanTask } from "@/lib/personal-os-types";
+import { getDateKey } from "@/lib/execution";
 
 export const Route = createFileRoute("/inbox")({
   head: () => ({
@@ -95,7 +96,7 @@ function InboxPage() {
 function ConvertTaskDialog({ item, onConvert }: { item: InboxItem; onConvert: (task: Omit<PlanTask, "id">) => void }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState(item.content);
-  const [dueDate, setDueDate] = useState(new Date().toISOString().slice(0, 10));
+  const [dueDate, setDueDate] = useState(getDateKey());
   const [priority, setPriority] = useState<PlanTask["priority"]>("Normal");
   const submit = () => {
     if (!title.trim() || !dueDate) return;
@@ -104,7 +105,7 @@ function ConvertTaskDialog({ item, onConvert }: { item: InboxItem; onConvert: (t
   };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <Button size="sm" variant="outline" onClick={() => { setTitle(item.content); setOpen(true); }}>Create task</Button>
+      <Button size="sm" variant="outline" onClick={() => { setTitle(item.content); setDueDate(getDateKey()); setOpen(true); }}>Create task</Button>
       <DialogContent>
         <DialogHeader><DialogTitle>Convert capture to a Plan task</DialogTitle></DialogHeader>
         <div className="space-y-3">
@@ -168,7 +169,7 @@ function ConvertExpenseDialog({ item, accounts, currency, onConvert }: {
   };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <Button size="sm" variant="outline" onClick={() => { setAccountId(accounts[0]?.id ?? ""); setOpen(true); }}>Log expense</Button>
+      <Button size="sm" variant="outline" onClick={() => { setAccountId(accounts[0]?.id ?? ""); setAmount(""); setCategory("Other"); setDate(getDateKey()); setOpen(true); }}>Log expense</Button>
       <DialogContent>
         <DialogHeader><DialogTitle>Convert capture to an expense</DialogTitle></DialogHeader>
         {accounts.length === 0 ? <p className="text-sm text-muted-foreground">Create an account in Money before logging an expense.</p> : <div className="space-y-3">
