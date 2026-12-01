@@ -370,6 +370,8 @@ function Money() {
                             <div className="flex items-center gap-1">
                               <EditTransactionDialog
                                 transaction={t}
+                                accounts={state.accounts}
+                                profile={state.profile}
                                 onSave={(patch) => updateTransaction(t.id, patch)}
                               />
                               <button
