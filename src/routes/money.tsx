@@ -6,7 +6,7 @@ import { OnboardingModal } from "@/components/OnboardingModal";
 import { ImportTransactions } from "@/components/ImportTransactions";
 import { useFinance } from "@/lib/finance-store";
 import { accountAllocationView } from "@/lib/allocations";
-import { computeMetrics, convertBetweenCurrencies, formatMoney } from "@/lib/finance-utils";
+import { calculateDebtPayoffPlan, computeMetrics, convertBetweenCurrencies, formatMoney } from "@/lib/finance-utils";
 import type {
   AccountType,
   Budget,
@@ -16,6 +16,7 @@ import type {
   TxType,
   ExchangeRateSet,
   Profile,
+  Debt,
 } from "@/lib/finance-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,10 +82,13 @@ function Money() {
     addRecurring,
     updateRecurring,
     removeRecurring,
+    addDebt,
+    updateDebt,
+    removeDebt,
   } = useFinance();
   const currency = state.profile.currency;
   const m = computeMetrics(state);
-  const foreignCurrencies = Array.from(new Set(state.accounts.map((account) => account.currency).filter((value) => value && value !== currency))).sort();
+  const foreignCurrencies = Array.from(new Set([...state.accounts.map((account) => account.currency), ...(state.debts ?? []).map((debt) => debt.currency)].filter((value) => value && value !== currency))).sort();
 
   // Transaction search/filter
   const [search, setSearch] = useState("");
@@ -155,6 +159,7 @@ function Money() {
             <TabsTrigger value="transactions">Transactions</TabsTrigger>
             <TabsTrigger value="budgets">Budgets</TabsTrigger>
             <TabsTrigger value="recurring">Recurring</TabsTrigger>
+            <TabsTrigger value="debts">Debt</TabsTrigger>
             <TabsTrigger value="import">Import</TabsTrigger>
           </TabsList>
 
@@ -541,6 +546,16 @@ function Money() {
             )}
           </TabsContent>
 
+          <TabsContent value="debts" className="mt-6">
+            <DebtManagement
+              debts={state.debts ?? []}
+              profile={state.profile}
+              legacyDebt={state.profile.debt}
+              onAdd={addDebt}
+              onUpdate={updateDebt}
+              onRemove={removeDebt}
+            />
+          </TabsContent>
           <TabsContent value="import" className="mt-6">
             <ImportTransactions accounts={state.accounts} onImport={addTransaction} />
           </TabsContent>
