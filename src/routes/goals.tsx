@@ -72,7 +72,7 @@ function Goals() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2">
             {financialGoals.map((g) => {
-              const funding = goalFunding(g, state.allocations, state.accounts);
+              const funding = goalFunding(g, state.allocations, state.accounts, state.profile);
               const months = monthsBetween(new Date(), new Date(g.deadline));
               const monthly = Math.max(0, funding.remaining / months);
               return (
@@ -105,6 +105,11 @@ function Goals() {
                       </span>
                     </div>
                     <Progress value={funding.percent} className="mt-2 h-2" />
+                    {funding.missingFxCurrencies.length > 0 && (
+                      <p className="mt-2 text-xs text-coral">
+                        Missing exchange rates for {funding.missingFxCurrencies.join(", ")}. These allocations are excluded from the goal total.
+                      </p>
+                    )}
                     <div className="mt-1 text-xs text-muted-foreground num">
                       {funding.percent}% complete · {formatMoney(funding.remaining, currency)}{" "}
                       remaining
