@@ -1044,7 +1044,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       convertInboxItemToTask: (id, task) =>
         setState((s) => {
           const item = s.inbox.find((entry) => entry.id === id && entry.status === "new");
-          if (!item) return s;
+          if (!item || !task.title.trim() || !task.dueDate) return s;
           const now = new Date().toISOString();
           const taskId = uid();
           const personalOS = s.personalOS ?? createDefaultPersonalOS();
@@ -1057,7 +1057,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       convertInboxItemToGoal: (id, goal) =>
         setState((s) => {
           const item = s.inbox.find((entry) => entry.id === id && entry.status === "new");
-          if (!item) return s;
+          if (!item || !goal.name.trim() || goal.target < 0 || goal.saved < 0) return s;
           const now = new Date().toISOString();
           const goalId = uid();
           const kind = goal.kind ?? "personal";
@@ -1071,7 +1071,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       convertInboxItemToExpense: (id, transaction) =>
         setState((s) => {
           const item = s.inbox.find((entry) => entry.id === id && entry.status === "new");
-          if (!item) return s;
+          if (!item || transaction.type !== "expense" || !Number.isFinite(transaction.amount) || transaction.amount <= 0) return s;
           const tx = prepareTransaction(s, { ...transaction, id: uid() });
           if (!tx || tx.type !== "expense") return s;
           const now = new Date().toISOString();
