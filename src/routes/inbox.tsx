@@ -98,12 +98,22 @@ function InboxRow({
   onRetype,
   onArchive,
   onRemove,
+  accounts,
+  currency,
+  onConvertTask,
+  onConvertGoal,
+  onConvertExpense,
 }: {
   item: InboxItem;
   archived?: boolean;
   onRetype: (type: InboxItemType) => void;
   onArchive: () => void;
   onRemove: () => void;
+  accounts: Account[];
+  currency: string;
+  onConvertTask?: (task: Omit<PlanTask, "id">) => void;
+  onConvertGoal?: (goal: Omit<Goal, "id" | "createdAt">) => void;
+  onConvertExpense?: (transaction: Omit<Transaction, "id">) => void;
 }) {
   const meta = inboxTypeMeta[item.type];
   const Icon = meta.icon;
@@ -117,6 +127,7 @@ function InboxRow({
           <p className="text-sm">{item.content}</p>
           <div className="mt-1.5 text-xs text-muted-foreground">
             {new Date(item.createdAt).toLocaleDateString()}
+            {archived && item.convertedTo && <span className="ml-2 text-sage">· Converted to {item.convertedTo.type}</span>}
           </div>
         </div>
         {!archived && (
@@ -170,6 +181,9 @@ function InboxRow({
               <ArrowRight className="h-3 w-3" />
             </Link>
           )}
+          {item.type === "expense" && onConvertExpense && <ConvertExpenseDialog item={item} accounts={accounts} currency={currency} onConvert={onConvertExpense} />}
+          {item.type !== "expense" && onConvertTask && <ConvertTaskDialog item={item} onConvert={onConvertTask} />}
+          {(item.type === "goal" || item.type === "idea") && onConvertGoal && <ConvertGoalDialog item={item} onConvert={onConvertGoal} />}
         </div>
       )}
     </div>
