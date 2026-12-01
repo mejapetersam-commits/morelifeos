@@ -210,6 +210,16 @@ export function generateInsights(state: FinanceState, m: FinanceMetrics): Insigh
   const out: Insight[] = [];
   const currency = state.profile.currency;
 
+  if (m.missingFxCurrencies.length > 0) {
+    out.push({
+      id: "fx-rates-missing",
+      tone: "attention",
+      observation: `Exchange rates are missing for ${m.missingFxCurrencies.join(", ")}.`,
+      explanation: "Balances and transactions in these currencies are excluded from base-currency totals until you add a rate. Current totals are partial.",
+      options: ["Add the missing exchange rates", "Review foreign-currency accounts"],
+    });
+  }
+
   if (m.monthIncome > 0) {
     if (m.savingsRate >= 0.2) {
       out.push({
