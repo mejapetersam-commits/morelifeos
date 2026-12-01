@@ -195,6 +195,8 @@ function Plan() {
   const dueRoutines = data.routines.filter((routine) => routine.active !== false && isRoutineDueOnDate(routine, today, data.routineCheckIns));
   const completedRoutinesToday = dueRoutines.filter((routine) => data.routineCheckIns.some((item) => item.routineId === routine.id && item.date === today && item.status === "completed")).length;
   const challengeStats = calculateChallengeStats(data.challenge, today);
+  const challengeEndDate = addDaysToDateKey(data.challenge.startDate, data.challenge.duration - 1);
+  const lastAllowedCheckInDate = today < challengeEndDate ? today : challengeEndDate;
   const definitionLocked = data.challenge.active || data.challenge.checkIns.length > 0;
   const selectedDateRecord = data.challenge.checkIns.find((item) => item.date === checkInDate);
 
@@ -320,7 +322,7 @@ function Plan() {
   }
 
   function saveChallengeCheckIn() {
-    if (!data.challenge.active || data.challenge.commitments.length === 0 || !checkInDate) return;
+    if (!data.challenge.active || challengeStats.expired || data.challenge.commitments.length === 0 || !checkInDate || checkInDate < data.challenge.startDate || checkInDate > lastAllowedCheckInDate) return;
     const total = data.challenge.commitments.length;
     const status = selectedCommitments.length === total
       ? "completed"
@@ -535,10 +537,11 @@ function Plan() {
             <p className="mt-1 text-[10px] text-muted-foreground">{challengeStats.elapsedDays} of {data.challenge.duration} days elapsed · {challengeStats.daysRemaining} remaining</p>
           </div>
           {challengeStats.failed && <p className="mt-3 rounded-lg bg-coral/10 p-3 text-xs text-coral">This challenge has failed under its restart rule. Restart it to begin a new run.</p>}
+          {challengeStats.expired && <p className="mt-3 rounded-lg bg-accent p-3 text-xs text-muted-foreground">This challenge period has ended before all days were completed. Review your progress or restart it.</p>}
           {challengeStats.finished && <p className="mt-3 rounded-lg bg-emerald/10 p-3 text-xs text-emerald">Challenge completed. All days were recorded as completed.</p>}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-muted-foreground">{data.challenge.active ? "Challenge active" : "Challenge paused"}</span>
-            {challengeStats.failed ? (
+            <span className="text-xs text-muted-foreground">{challengeStats.expired ? "Challenge ended" : data.challenge.active ? "Challenge active" : "Challenge paused"}</span>
+            {challengeStats.failed || challengeStats.expired ? (
               <button onClick={restartChallenge} className="rounded-xl bg-emerald px-4 py-2 text-xs font-semibold text-white">Restart challenge</button>
             ) : (
               <div className="flex flex-wrap gap-2">
@@ -547,11 +550,11 @@ function Plan() {
               </div>
             )}
           </div>
-          {data.challenge.active && !challengeStats.finished && !challengeStats.failed && (
+          {data.challenge.active && !challengeStats.finished && !challengeStats.failed && !challengeStats.expired && (
             <div className="mt-5 border-t border-border pt-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-sm font-semibold">Daily check-in</div>
-                <input aria-label="Challenge check-in date" type="date" max={today} min={data.challenge.startDate} className="rounded-lg border border-input bg-background px-2 py-1.5 text-xs" value={checkInDate} onChange={(e) => setCheckInDate(e.target.value)} />
+                <input aria-label="Challenge check-in date" type="date" max={lastAllowedCheckInDate} min={data.challenge.startDate} className="rounded-lg border border-input bg-background px-2 py-1.5 text-xs" value={checkInDate} onChange={(e) => setCheckInDate(e.target.value)} />
               </div>
               <div className="mt-3 space-y-2">
                 {data.challenge.commitments.map((item) => <label key={item.id} className="flex items-center gap-2 rounded-lg bg-background px-3 py-2 text-xs"><input type="checkbox" checked={selectedCommitments.includes(item.id)} onChange={(e) => setSelectedCommitments((current) => e.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id))} />{item.title}</label>)}
