@@ -20,9 +20,11 @@ jobs:
           node-version: 24
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      # The TanStack Router Vite plugin regenerates routeTree.gen.ts during build.
+      # Build first so TypeScript checks the current route manifest rather than a stale generated file.
+      - name: Production build
+        run: npm run build
       - name: Type check
         run: npm run typecheck
       - name: Unit tests
         run: npm test
-      - name: Production build
-        run: npm run build
