@@ -2,6 +2,7 @@ import type { ChallengeCheckIn, GrowthItem, MissedDayRule, PersonalOSData, Routi
 import type { Goal } from "./finance-types";
 
 export function getDateKey(date = new Date(), timeZone = "Africa/Nairobi"): string {
+  if (Number.isNaN(date.getTime())) return "";
   try {
     const parts = new Intl.DateTimeFormat("en-CA", {
       timeZone,
@@ -199,10 +200,25 @@ export function computeExecutionWeekSummary(
   const routinesSkipped = uniqueRoutineRecords.filter((item) => item.status === "skipped").length;
   const routinesMissed = uniqueRoutineRecords.filter((item) => item.status === "missed").length;
 
-  const challengeRecords = data.challenge.checkIns.filter((item) => isDateKeyInRange(item.date, start, end));
+  const challengeStart = dateNumber(data.challenge.startDate);
+  const challengeEnd = challengeStart + Math.max(1, data.challenge.duration || 1) - 1;
+  const todayNumber = dateNumber(getDateKey(new Date(), timeZone));
+  const challengeRecords = data.challenge.checkIns.filter((item) =>
+    isDateKeyInRange(item.date, start, end) &&
+    dateNumber(item.date) >= challengeStart &&
+    dateNumber(item.date) <= challengeEnd,
+  );
   const challengeCompletedDays = challengeRecords.filter((item) => item.status === "completed").length;
   const challengePartialDays = challengeRecords.filter((item) => item.status === "partial").length;
-  const challengeMissedDays = challengeRecords.filter((item) => item.status === "missed").length;
+  const explicitMissedDays = challengeRecords.filter((item) => item.status === "missed").length;
+  const recordedChallengeDates = new Set(challengeRecords.map((item) => item.date));
+  let implicitMissedDays = 0;
+  const firstChallengeDay = Math.max(start, challengeStart);
+  const lastChallengeDay = Math.min(end - 1, challengeEnd, todayNumber - 1);
+  for (let day = firstChallengeDay; day <= lastChallengeDay; day++) {
+    if (!recordedChallengeDates.has(keyFromDateNumber(day))) implicitMissedDays += 1;
+  }
+  const challengeMissedDays = explicitMissedDays + implicitMissedDays;
 
   const growth = data.growth;
   const growthMilestonesCompleted = [growth.learning, growth.skills, growth.projects, growth.milestones, growth.goals]
