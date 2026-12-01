@@ -25,6 +25,7 @@ import type {
 } from "./finance-types";
 import { pruneAllocations, validateAllocation } from "./allocations";
 import { useSession } from "./auth-client";
+import { createDefaultPersonalOS, type PersonalOSData } from "./personal-os-types";
 
 const STORAGE_KEY = "financeos:v1";
 
@@ -53,10 +54,13 @@ const defaultState: FinanceState = {
   inbox: [],
   decisions: [],
   allocations: [],
+  personalOS: createDefaultPersonalOS(),
 };
 
 interface Ctx {
   state: FinanceState;
+  hydrated: boolean;
+  setPersonalOS: (update: PersonalOSData | ((current: PersonalOSData) => PersonalOSData)) => void;
   setProfile: (p: Partial<Profile>) => void;
   addAccount: (a: Omit<Account, "id">) => void;
   /** Creates an account and, if openingBalance is nonzero, posts a real opening-balance transaction for it instead of silently setting a number. */
@@ -213,6 +217,31 @@ export function mergeById<T extends { id: string }>(local: T[], cloud: T[]): T[]
   return Array.from(map.values());
 }
 
+function mergePersonalOSState(local: PersonalOSData, cloud: PersonalOSData): PersonalOSData {
+  return {
+    ...cloud,
+    ...local,
+    tasks: mergeById(local.tasks ?? [], cloud.tasks ?? []),
+    routines: mergeById(local.routines ?? [], cloud.routines ?? []),
+    challenge: {
+      ...cloud.challenge,
+      ...local.challenge,
+      commitments: mergeById(local.challenge?.commitments ?? [], cloud.challenge?.commitments ?? []),
+    },
+    calendar: { ...cloud.calendar, ...local.calendar },
+    growth: {
+      ...cloud.growth,
+      ...local.growth,
+      goals: mergeById(local.growth?.goals ?? [], cloud.growth?.goals ?? []),
+      learning: mergeById(local.growth?.learning ?? [], cloud.growth?.learning ?? []),
+      skills: mergeById(local.growth?.skills ?? [], cloud.growth?.skills ?? []),
+      projects: mergeById(local.growth?.projects ?? [], cloud.growth?.projects ?? []),
+      milestones: mergeById(local.growth?.milestones ?? [], cloud.growth?.milestones ?? []),
+    },
+    ai: { ...cloud.ai, ...local.ai },
+  };
+}
+
 export function mergeStates(local: FinanceState, cloud: FinanceState): FinanceState {
   return {
     profile: local.profile,
@@ -227,6 +256,10 @@ export function mergeStates(local: FinanceState, cloud: FinanceState): FinanceSt
     inbox: mergeById(local.inbox, cloud.inbox),
     decisions: mergeById(local.decisions, cloud.decisions),
     allocations: mergeById(local.allocations ?? [], cloud.allocations ?? []),
+    personalOS: mergePersonalOSState(
+      local.personalOS ?? createDefaultPersonalOS(),
+      cloud.personalOS ?? createDefaultPersonalOS(),
+    ),
   };
 }
 
@@ -342,6 +375,15 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const api = useMemo<Ctx>(
     () => ({
       state,
+      hydrated,
+      setPersonalOS: (update) =>
+        setState((s) => ({
+          ...s,
+          personalOS:
+            typeof update === "function"
+              ? update(s.personalOS ?? createDefaultPersonalOS())
+              : { ...(s.personalOS ?? createDefaultPersonalOS()), ...update },
+        })),
       setProfile: (p) => setState((s) => ({ ...s, profile: { ...s.profile, ...p } })),
       addAccount: (a) =>
         setState((s) => ({ ...s, accounts: [...s.accounts, { ...a, id: uid() }] })),
@@ -647,6 +689,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       resetFinancialData: () =>
         setState((s) => ({
           ...defaultState,
+          // Financial resets must not erase planning or growth records.
+          personalOS: s.personalOS ?? createDefaultPersonalOS(),
           // Keep the display currency so a reset app isn't suddenly foreign.
           profile: { ...defaultProfile, currency: s.profile.currency },
         })),
@@ -655,7 +699,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setState(pruneAllocations(processDueRecurring({ ...defaultState, ...next }))),
       syncStatus,
     }),
-    [state, syncStatus],
+    [state, syncStatus, hydrated],
   );
 
   return <FinanceContext.Provider value={api}>{children}</FinanceContext.Provider>;
