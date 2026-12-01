@@ -13,6 +13,10 @@ export type PersonalOSData = {
   ai: { provider: string };
   /** Version of the one-time migration from morelifeos:personal-os:v1. */
   legacyMigrationVersion?: number;
+  /** Timestamp of the last user edit, used for conflict resolution during sync. */
+  updatedAt?: string;
+  /** Timestamp of the one-time import from the legacy browser store. */
+  legacyImportedAt?: string;
 };
 
 export function createDefaultPersonalOS(): PersonalOSData {
@@ -72,5 +76,6 @@ export function mergeLegacyPersonalOS(current: PersonalOSData, legacy: Partial<P
     },
     ai: { ...current.ai, ...old.ai },
     legacyMigrationVersion: 1,
+    ...(Object.keys(legacy).length > 0 ? { legacyImportedAt: new Date().toISOString() } : {}),
   };
 }
