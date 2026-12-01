@@ -62,7 +62,7 @@ function Growth() {
           );
         })}
       </div>
-      <p className="mt-5 text-xs text-muted-foreground">Growth changes save automatically in this browser. They are not yet synced to your account across devices.</p>
+      <p className="mt-5 text-xs text-muted-foreground">Growth data is saved with your account when signed in and retained locally when offline.</p>
     </AppShell>
   );
 }
