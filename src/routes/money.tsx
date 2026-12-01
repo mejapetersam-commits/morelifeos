@@ -675,15 +675,18 @@ function AddAccountDialog({
 
 function EditAccountDialog({
   account,
+  currencyLocked = false,
   onSave,
 }: {
-  account: { id: string; name: string; type: AccountType; balance: number };
-  onSave: (patch: { name: string; type: AccountType; balance: number }) => void;
+  account: { id: string; name: string; type: AccountType; balance: number; currency: string };
+  currencyLocked?: boolean;
+  onSave: (patch: { name: string; type: AccountType; balance: number; currency: string }) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(account.name);
   const [type, setType] = useState<AccountType>(account.type);
   const [balance, setBalance] = useState(String(account.balance));
+  const [currency, setCurrency] = useState(account.currency);
   const uid = useId();
 
   const openWithReset = (next: boolean) => {
@@ -691,13 +694,14 @@ function EditAccountDialog({
       setName(account.name);
       setType(account.type);
       setBalance(String(account.balance));
+      setCurrency(account.currency);
     }
     setOpen(next);
   };
 
   const submit = () => {
     if (!name.trim()) return;
-    onSave({ name: name.trim(), type, balance: Number(balance) || 0 });
+    onSave({ name: name.trim(), type, balance: Number(balance) || 0, currency: currency.trim() || account.currency });
     setOpen(false);
   };
 
@@ -735,6 +739,11 @@ function EditAccountDialog({
             </Select>
           </div>
           <div className="space-y-1.5">
+          <div className="space-y-1.5">
+            <Label htmlFor={uid + "-currency"}>Currency code</Label>
+            <Input id={uid + "-currency"} value={currency} onChange={(event) => setCurrency(event.target.value)} disabled={currencyLocked} />
+            {currencyLocked && <p className="text-xs text-muted-foreground">Currency is locked after transactions exist to protect historical values. Create a new account if the currency needs to change.</p>}
+          </div>
             <Label htmlFor={`${uid}-balance`}>Balance</Label>
             <Input
               id={`${uid}-balance`}
