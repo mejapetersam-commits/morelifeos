@@ -25,10 +25,11 @@ import type {
 } from "./finance-types";
 import { pruneAllocations, validateAllocation } from "./allocations";
 import { useSession } from "./auth-client";
-import { createDefaultPersonalOS, type PersonalOSData } from "./personal-os-types";
+import { createDefaultPersonalOS, mergeLegacyPersonalOS, type GrowthItem, type PersonalOSData } from "./personal-os-types";
 
 const STORAGE_KEY = "financeos:v1";
 const LEGACY_STORAGE_KEY = STORAGE_KEY;
+const LEGACY_PERSONAL_OS_KEY = "morelifeos:personal-os:v1";
 
 const defaultProfile: Profile = {
   currency: "KSh",
@@ -41,6 +42,29 @@ const defaultProfile: Profile = {
   vision: [],
   onboarded: true,
 };
+
+function legacyGrowthGoalToGoal(item: GrowthItem): Goal {
+  const statuses: Goal["status"][] = [
+    "Not started", "Active", "In progress", "Paused", "Completed", "Archived",
+  ];
+  const status = statuses.includes(item.status as Goal["status"])
+    ? (item.status as Goal["status"])
+    : "Not started";
+  return {
+    id: `personal-${item.id}`,
+    sourceId: item.id,
+    kind: "personal",
+    category: "Personal",
+    name: item.title,
+    description: item.detail,
+    target: 0,
+    saved: 0,
+    deadline: item.targetDate || "",
+    status,
+    progress: status === "Completed" ? 100 : 0,
+    createdAt: new Date().toISOString(),
+  };
+}
 
 function normalizeFinanceState(value: unknown): FinanceState {
   const parsed = value && typeof value === "object" ? (value as Partial<FinanceState>) : {};
@@ -353,7 +377,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     }
     try {
       setLegacyBackupAvailable(
-        Boolean(localStorage.getItem(LEGACY_STORAGE_KEY)) &&
+        (Boolean(localStorage.getItem(LEGACY_STORAGE_KEY)) ||
+          Boolean(localStorage.getItem(LEGACY_PERSONAL_OS_KEY))) &&
         !localStorage.getItem(dismissedBackupKey),
       );
     } catch {
@@ -453,14 +478,20 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       importLegacyBackup: () => {
         if (!hydrated) return;
         try {
-          const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
-          if (!raw) {
+          const financeRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+          const personalRaw = localStorage.getItem(LEGACY_PERSONAL_OS_KEY);
+          const backup = financeRaw ? normalizeFinanceState(JSON.parse(financeRaw)) : null;
+          const legacyPersonal = personalRaw
+            ? (JSON.parse(personalRaw) as Partial<PersonalOSData>)
+            : null;
+
+          if (!backup && !legacyPersonal) {
             setLegacyBackupAvailable(false);
             return;
           }
-          const backup = normalizeFinanceState(JSON.parse(raw));
+
           setState((current) => {
-            const merged = mergeStates(current, backup);
+            const merged = backup ? mergeStates(current, backup) : current;
             const currentProfileHasData =
               current.profile.currency !== "KSh" ||
               current.profile.monthlyIncome > 0 ||
@@ -469,10 +500,32 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
               current.profile.savings > 0 ||
               current.profile.investments > 0 ||
               current.profile.debt > 0 ||
-              current.profile.vision.length > 0;
+              (current.profile.vision?.length ?? 0) > 0;
+            const personalBase = merged.personalOS ?? createDefaultPersonalOS();
+            const migratedPersonal = legacyPersonal
+              ? mergeLegacyPersonalOS(personalBase, legacyPersonal)
+              : personalBase;
+
+            const growthItems = new Map<string, GrowthItem>();
+            for (const item of [
+              ...(personalBase.growth?.goals ?? []),
+              ...(legacyPersonal?.growth?.goals ?? []),
+            ]) growthItems.set(item.id, item);
+
+            const sourceIds = new Set(merged.goals.map((goal) => goal.sourceId).filter(Boolean));
+            const additions: Goal[] = Array.from(growthItems.values())
+              .filter((item) => !sourceIds.has(item.id))
+              .map((item) => legacyGrowthGoalToGoal(item));
+
             return {
               ...merged,
-              profile: currentProfileHasData ? current.profile : backup.profile,
+              profile: currentProfileHasData || !backup ? current.profile : backup.profile,
+              goals: [...merged.goals, ...additions],
+              personalOS: {
+                ...migratedPersonal,
+                growth: { ...migratedPersonal.growth, goals: [] },
+                legacyMigrationVersion: 1,
+              },
             };
           });
           localStorage.setItem(dismissedBackupKey, "true");
