@@ -289,6 +289,13 @@ export function mergeById<T extends { id: string }>(local: T[], cloud: T[]): T[]
   return Array.from(map.values());
 }
 
+function mergeByKey<T>(primary: T[], secondary: T[], key: (item: T) => string): T[] {
+  const map = new Map<string, T>();
+  for (const item of secondary) map.set(key(item), item);
+  for (const item of primary) map.set(key(item), item);
+  return Array.from(map.values());
+}
+
 function mergePersonalOSState(local: PersonalOSData, cloud: PersonalOSData): PersonalOSData {
   const localUpdatedAt = local.updatedAt ? Date.parse(local.updatedAt) : 0;
   const cloudUpdatedAt = cloud.updatedAt ? Date.parse(cloud.updatedAt) : 0;
@@ -299,6 +306,8 @@ function mergePersonalOSState(local: PersonalOSData, cloud: PersonalOSData): Per
     (cloudUpdatedAt === 0 && Boolean(local.legacyImportedAt));
   const preferLocal = <T extends { id: string }>(localItems: T[], cloudItems: T[]) =>
     localWins ? mergeById(localItems, cloudItems) : mergeById(cloudItems, localItems);
+  const preferLocalByKey = <T>(localItems: T[], cloudItems: T[], key: (item: T) => string) =>
+    localWins ? mergeByKey(localItems, cloudItems, key) : mergeByKey(cloudItems, localItems, key);
   const latestTimestamp =
     localUpdatedAt >= cloudUpdatedAt ? local.updatedAt : cloud.updatedAt;
 
@@ -306,7 +315,7 @@ function mergePersonalOSState(local: PersonalOSData, cloud: PersonalOSData): Per
     ...(localWins ? { ...cloud, ...local } : { ...local, ...cloud }),
     tasks: preferLocal(local.tasks ?? [], cloud.tasks ?? []),
     routines: preferLocal(local.routines ?? [], cloud.routines ?? []),
-    routineCheckIns: preferLocal(local.routineCheckIns ?? [], cloud.routineCheckIns ?? []),
+    routineCheckIns: preferLocalByKey(local.routineCheckIns ?? [], cloud.routineCheckIns ?? [], (item) => `${item.routineId}:${item.date}`),
     challenge: {
       ...(localWins
         ? { ...cloud.challenge, ...local.challenge }
@@ -315,9 +324,10 @@ function mergePersonalOSState(local: PersonalOSData, cloud: PersonalOSData): Per
         local.challenge?.commitments ?? [],
         cloud.challenge?.commitments ?? [],
       ),
-      checkIns: preferLocal(
+      checkIns: preferLocalByKey(
         local.challenge?.checkIns ?? [],
         cloud.challenge?.checkIns ?? [],
+        (item) => item.date,
       ),
     },
     calendar: localWins
