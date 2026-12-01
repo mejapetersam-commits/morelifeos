@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { mergeById, mergeStates } from "./finance-store";
-import type { FinanceState, Goal } from "./finance-types";
+import { applyTxToAccounts, mergeById, mergeStates, prepareTransaction, reverseTransaction } from "./finance-store";
+import type { Account, FinanceState, Goal, Transaction } from "./finance-types";
 import { createDefaultPersonalOS } from "./personal-os-types";
 
 function makeGoal(overrides: Partial<Goal> = {}): Goal {
@@ -42,6 +42,37 @@ function makeState(overrides: Partial<FinanceState> = {}): FinanceState {
     ...overrides,
   };
 }
+
+describe("FX-aware transactions", () => {
+  const accounts: Account[] = [
+    { id: "usd", name: "USD account", type: "bank", balance: 100, currency: "USD" },
+    { id: "kes", name: "KES account", type: "bank", balance: 0, currency: "KSh" },
+  ];
+
+  it("converts the destination amount and reverses both sides of a cross-currency transfer", () => {
+    const state = makeState({
+      profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } } },
+      accounts,
+    });
+    const raw: Transaction = { id: "fx-transfer", type: "transfer", amount: 10, category: "Other", accountId: "usd", toAccountId: "kes", date: "2026-12-01T00:00:00.000Z" };
+    const prepared = prepareTransaction(state, raw)!;
+    expect(prepared.toAmount).toBe(1_300);
+    expect(prepared.exchangeRateToBase).toBe(130);
+    const after = applyTxToAccounts(accounts, prepared);
+    expect(after.find((account) => account.id === "usd")?.balance).toBe(90);
+    expect(after.find((account) => account.id === "kes")?.balance).toBe(1_300);
+    const restored = applyTxToAccounts(after, reverseTransaction(prepared));
+    expect(restored.find((account) => account.id === "usd")?.balance).toBe(100);
+    expect(restored.find((account) => account.id === "kes")?.balance).toBe(0);
+  });
+
+  it("requires an explicit received amount when no FX rate exists", () => {
+    const state = makeState({ accounts });
+    const base = { id: "manual-transfer", type: "transfer" as const, amount: 10, category: "Other", accountId: "usd", toAccountId: "kes", date: "2026-12-01T00:00:00.000Z" };
+    expect(prepareTransaction(state, base)).toBeNull();
+    expect(prepareTransaction(state, { ...base, toAmount: 1_250 })?.toAmount).toBe(1_250);
+  });
+});
 
 describe("mergeById", () => {
   it("keeps items that only exist locally (a new goal added during the pull window)", () => {
