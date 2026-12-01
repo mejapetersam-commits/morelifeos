@@ -295,6 +295,26 @@ describe("calculateDebtPayoffPlan", () => {
 // ─── computeSafeToSpend ─────────────────────────────────────────────────
 
 describe("computeSafeToSpend", () => {
+  it("converts foreign-currency recurring bills into the profile currency", () => {
+    const state = makeState({
+      profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } } },
+      accounts: [makeAccount({ id: "usd", currency: "USD" })],
+      recurring: [{
+        id: "rent",
+        type: "expense",
+        amount: 10,
+        category: "Housing",
+        accountId: "usd",
+        frequency: "monthly",
+        anchor: 1,
+        nextDate: daysFromNow(5),
+        active: true,
+        createdAt: "",
+      }],
+    });
+    expect(computeSafeToSpend(state, 20_000, 30).upcomingBills).toBe(1_300);
+  });
+
   it("subtracts only bills due within the window, and each goal's monthly reserve", () => {
     const in3Months = new Date();
     in3Months.setMonth(in3Months.getMonth() + 3);
@@ -495,6 +515,27 @@ describe("computeWeekSummary", () => {
 });
 
 // ─── monthlySeries ──────────────────────────────────────────────────────
+
+describe("computeWeekSummary FX conversion", () => {
+  it("converts weekly income and expenses to the profile currency", () => {
+    const now = new Date();
+    const weekStart = new Date(now);
+    weekStart.setDate(now.getDate() - now.getDay());
+    weekStart.setHours(0, 0, 0, 0);
+    const state = makeState({
+      profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } } },
+      accounts: [makeAccount({ id: "usd", currency: "USD" })],
+      transactions: [
+        makeTx({ id: "inc", type: "income", accountId: "usd", amount: 10, date: new Date().toISOString() }),
+        makeTx({ id: "exp", type: "expense", accountId: "usd", amount: 5, date: new Date().toISOString() }),
+      ],
+    });
+    const summary = computeWeekSummary(state, weekStart);
+    expect(summary.income).toBe(1_300);
+    expect(summary.expenses).toBe(650);
+    expect(summary.net).toBe(650);
+  });
+});
 
 describe("monthlySeries", () => {
   it("returns one entry per requested month, most recent last", () => {
