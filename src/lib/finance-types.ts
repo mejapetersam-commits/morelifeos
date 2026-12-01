@@ -150,6 +150,8 @@ export interface Budget {
   id: string;
   category: Category | string;
   monthlyLimit: number;
+  /** Included in emergency-fund coverage calculations. */
+  essential?: boolean;
 }
 
 export type RecurrenceFrequency = "weekly" | "monthly";
