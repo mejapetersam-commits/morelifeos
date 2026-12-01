@@ -359,7 +359,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const { data: session, isPending: sessionPending } = useSession();
   const userId = session?.user?.id;
   const storageKey = userId ? `${STORAGE_KEY}:user:${userId}` : `${STORAGE_KEY}:guest`;
-  const dismissedBackupKey = `${STORAGE_KEY}:legacy-dismissed:${userId ?? "guest"}`;
   const hydrated = !sessionPending && hydratedForKey === storageKey;
   const cloudReady = useRef(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -382,17 +381,16 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     }
     try {
       setLegacyBackupAvailable(
-        (Boolean(localStorage.getItem(LEGACY_STORAGE_KEY)) ||
-          Boolean(localStorage.getItem(LEGACY_PERSONAL_OS_KEY)) ||
-          Boolean(userId && localStorage.getItem(GUEST_STORAGE_KEY))) &&
-        !localStorage.getItem(dismissedBackupKey),
+        Boolean(localStorage.getItem(LEGACY_STORAGE_KEY)) ||
+        Boolean(localStorage.getItem(LEGACY_PERSONAL_OS_KEY)) ||
+        Boolean(userId && localStorage.getItem(GUEST_STORAGE_KEY)),
       );
     } catch {
       setLegacyBackupAvailable(false);
     }
     setSyncStatus(userId ? "syncing" : "local");
     setHydratedForKey(storageKey);
-  }, [sessionPending, storageKey, dismissedBackupKey, userId]);
+  }, [sessionPending, storageKey, userId]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -539,20 +537,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
               },
             };
           });
-          localStorage.setItem(dismissedBackupKey, "true");
           setLegacyBackupAvailable(false);
         } catch {
           setSyncStatus("error");
         }
       },
-      dismissLegacyBackup: () => {
-        try {
-          localStorage.setItem(dismissedBackupKey, "true");
-        } catch {
-          // Dismissal is best-effort when browser storage is unavailable.
-        }
-        setLegacyBackupAvailable(false);
-      },
+      dismissLegacyBackup: () => setLegacyBackupAvailable(false),
       setPersonalOS: (update) =>
         setState((s) => ({
           ...s,
@@ -885,7 +875,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setState(pruneAllocations(processDueRecurring({ ...defaultState, ...next }))),
       syncStatus,
     }),
-    [state, syncStatus, hydrated, legacyBackupAvailable, storageKey, dismissedBackupKey],
+    [state, syncStatus, hydrated, legacyBackupAvailable, storageKey],
   );
 
   return (
