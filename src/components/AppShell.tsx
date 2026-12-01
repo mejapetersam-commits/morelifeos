@@ -222,7 +222,7 @@ function LegacyBackupNotice() {
           onClick={dismissLegacyBackup}
           className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-accent"
         >
-          Dismiss
+          Not now
         </button>
       </div>
     </section>
