@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useFinance } from "./finance-store";
+import type { GoalStatus } from "./finance-types";
 import {
   createDefaultPersonalOS,
   mergeLegacyPersonalOS,
@@ -16,7 +17,7 @@ const LEGACY_KEY = "morelifeos:personal-os:v1";
  * account records win on ID collisions and legacy-only records are preserved.
  */
 export function usePersonalOS() {
-  const { state, setPersonalOS, hydrated } = useFinance();
+  const { state, setPersonalOS, setGoals, hydrated } = useFinance();
   const [loaded, setLoaded] = useState(false);
   const migrationStarted = useRef(false);
 
@@ -36,7 +37,47 @@ export function usePersonalOS() {
 
     const current = state.personalOS ?? createDefaultPersonalOS();
     if (current.legacyMigrationVersion !== 1) {
-      setPersonalOS((latest) => mergeLegacyPersonalOS(latest, legacy));
+      const growthGoals = new Map<string, GrowthItem>();
+      for (const item of [...(current.growth?.goals ?? []), ...(legacy.growth?.goals ?? [])]) {
+        growthGoals.set(item.id, item);
+      }
+
+      if (growthGoals.size > 0) {
+        setGoals((existing) => {
+          const migratedSourceIds = new Set(existing.map((goal) => goal.sourceId).filter(Boolean));
+          const additions = Array.from(growthGoals.values())
+            .filter((item) => !migratedSourceIds.has(item.id))
+            .map((item) => {
+              const allowedStatuses: GoalStatus[] = [
+                "Not started", "Active", "In progress", "Paused", "Completed", "Archived",
+              ];
+              const status = allowedStatuses.includes(item.status as GoalStatus)
+                ? (item.status as GoalStatus)
+                : "Not started";
+              return {
+                id: `personal-${item.id}`,
+                sourceId: item.id,
+                kind: "personal" as const,
+                category: "Personal" as const,
+                name: item.title,
+                description: item.detail,
+                target: 0,
+                saved: 0,
+                deadline: item.targetDate || "",
+                status,
+                progress: status === "Completed" ? 100 : 0,
+                createdAt: new Date().toISOString(),
+              };
+            });
+          return [...existing, ...additions];
+        });
+      }
+
+      const migrated = mergeLegacyPersonalOS(current, legacy);
+      setPersonalOS({
+        ...migrated,
+        growth: { ...migrated.growth, goals: [] },
+      });
     }
     setLoaded(true);
   }, [hydrated, setPersonalOS, state.personalOS]);
