@@ -79,6 +79,8 @@ export function calculateChallengeStats(
   const completionRate = elapsedDays ? Math.round((completedDays / elapsedDays) * 100) : 0;
   const rule = challenge.missedDayRule ?? "break_streak";
   const allowedRecoveryDays = Math.max(0, challenge.recoveryDaysAllowed ?? 1);
+  const totalIncompleteDays = missedDays + partialDays;
+  const canUseRecovery = rule === "allow_one_recovery" && totalIncompleteDays <= allowedRecoveryDays;
 
   let currentStreak = 0;
   let recoveryUsed = 0;
@@ -91,7 +93,7 @@ export function calculateChallengeStats(
       cursor -= 1;
       continue;
     }
-    if (rule === "allow_one_recovery" && recoveryUsed < allowedRecoveryDays && cursor < todayNumber) {
+    if (canUseRecovery && recoveryUsed < allowedRecoveryDays && cursor < todayNumber) {
       recoveryUsed += 1;
       cursor -= 1;
       continue;
@@ -110,7 +112,6 @@ export function calculateChallengeStats(
       longestRecoveryUsed += 1;
     } else {
       runningStreak = 0;
-      longestRecoveryUsed = 0;
     }
   }
 
