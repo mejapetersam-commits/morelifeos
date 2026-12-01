@@ -65,6 +65,12 @@ export type GoalKind = "financial" | "personal";
 export type GoalCategory = "Financial" | "Personal" | "Career" | "Health" | "Learning" | "Business" | "Custom";
 export type GoalStatus = "Not started" | "Active" | "In progress" | "Paused" | "Completed" | "Archived";
 
+export interface GoalProgressEntry {
+  date: string;
+  progress: number;
+  updatedAt?: string;
+}
+
 export interface Goal {
   id: string;
   name: string;
@@ -80,6 +86,8 @@ export interface Goal {
   progress?: number;
   /** Original GrowthItem ID, used to make the legacy migration idempotent. */
   sourceId?: string;
+  progressHistory?: GoalProgressEntry[];
+  updatedAt?: string;
 }
 
 export function isFinancialGoal(goal: Goal): boolean {
