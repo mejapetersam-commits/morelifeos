@@ -131,6 +131,18 @@ function Money() {
           title="Money"
           description="Where your money lives and how it moves. Structure builds understanding."
         />
+        {foreignCurrencies.length > 0 && (
+          <div className="mb-5 rounded-2xl border border-border bg-surface-elevated p-4 shadow-soft">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-sm font-semibold">Currency conversion</div>
+                <p className="mt-1 text-xs text-muted-foreground">Set manual rates for foreign accounts. Totals are shown in {currency}; no paid FX feed is used.</p>
+                {m.missingFxCurrencies.length > 0 && <p className="mt-2 text-xs text-coral">Missing rates: {m.missingFxCurrencies.join(", ")}. Related balances are excluded from totals until rates are added.</p>}
+              </div>
+              <ExchangeRatesDialog baseCurrency={currency} currencies={foreignCurrencies} value={state.profile.exchangeRates} onSave={(exchangeRates) => setProfile({ exchangeRates })} />
+            </div>
+          </div>
+        )}
         <div className="mb-6 flex flex-wrap gap-2">
           <Link to="/investments" className="rounded-full border border-border px-3 py-1.5 text-xs font-medium text-foreground/75 transition-colors hover:border-ocean/50 hover:text-ocean">Investments</Link>
           <Link to="/income" className="rounded-full border border-border px-3 py-1.5 text-xs font-medium text-foreground/75 transition-colors hover:border-ocean/50 hover:text-ocean">Income sources</Link>
