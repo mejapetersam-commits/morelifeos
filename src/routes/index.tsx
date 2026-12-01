@@ -34,7 +34,7 @@ function Home() {
   const metrics = computeMetrics(state);
   const currency = state.profile.currency;
   const latestReview = state.reviews[0];
-  const featuredGoal = state.goals.find((goal) => goal.kind === "personal" && goal.status !== "Archived");
+  const featuredGoal = state.goals.find((goal) => goal.kind === "personal" && goal.status !== "Archived" && goal.status !== "Completed");
   const goalProgress = Math.max(0, Math.min(100, featuredGoal?.progress ?? 0));
 
   const dueTasks = data.tasks.filter((task) => task.status !== "cancelled" && task.dueDate === today);
