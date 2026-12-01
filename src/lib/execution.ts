@@ -41,6 +41,7 @@ export type ChallengeStats = {
   currentStreak: number;
   longestStreak: number;
   failed: boolean;
+  expired: boolean;
   finished: boolean;
 };
 
@@ -61,7 +62,7 @@ export function calculateChallengeStats(
     return {
       elapsedDays: 0, daysRemaining: duration, completedDays: 0, partialDays: 0,
       missedDays: 0, completionRate: 0, currentStreak: 0, longestStreak: 0,
-      failed: false, finished: false,
+      failed: false, expired: false, finished: false,
     };
   }
 
@@ -125,6 +126,7 @@ export function calculateChallengeStats(
     currentStreak,
     longestStreak,
     failed: rule === "restart" && missedDays + partialDays > 0,
+    expired: todayNumber > end && completedDays < duration,
     finished: elapsedDays === duration && completedDays === duration,
   };
 }
@@ -173,6 +175,7 @@ export function calculateRoutineStreak(
     checkIns.filter((item) => item.routineId === routine.id).map((item) => [item.date, item.status]),
   );
   let cursor = dateNumber(today);
+  if (records.get(today) === "skipped" || records.get(today) === "missed") return 0;
   if (routine.cadence.toLowerCase() === "weekly" && !checkIns.some((item) =>
     item.routineId === routine.id &&
     item.status === "completed" &&
