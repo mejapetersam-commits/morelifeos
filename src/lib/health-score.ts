@@ -1,3 +1,4 @@
+import { isFinancialGoal } from "./finance-types";
 import type { FinanceState } from "./finance-types";
 import type { FinanceMetrics } from "./finance-utils";
 
@@ -68,11 +69,12 @@ export function computeHealthScore(
   state: FinanceState,
   m: FinanceMetrics,
 ): HealthScoreResult | null {
+  const financialGoals = state.goals.filter(isFinancialGoal);
   const hasAnyData =
     m.monthIncome > 0 ||
     m.monthExpenses > 0 ||
     m.availableCash !== 0 ||
-    state.goals.length > 0 ||
+    financialGoals.length > 0 ||
     state.profile.debt > 0;
 
   // No data yet: a score would be fiction. The UI shows an empty state.
@@ -180,10 +182,10 @@ export function computeHealthScore(
   }
 
   // ── Goals: average completion across active goals ────────────────────
-  if (state.goals.length > 0) {
+  if (financialGoals.length > 0) {
     const avg =
-      state.goals.reduce((s, g) => s + (g.target > 0 ? Math.min(1, g.saved / g.target) : 0), 0) /
-      state.goals.length;
+      financialGoals.reduce((s, g) => s + (g.target > 0 ? Math.min(1, g.saved / g.target) : 0), 0) /
+      financialGoals.length;
     factors.push({
       key: "goals",
       label: "Goal progress",
