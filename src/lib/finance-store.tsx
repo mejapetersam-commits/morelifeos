@@ -94,7 +94,13 @@ function normalizeFinanceState(value: unknown): FinanceState {
       ? {
           ...personalDefaults,
           ...personal,
-          challenge: { ...personalDefaults.challenge, ...personal.challenge },
+          challenge: {
+            ...personalDefaults.challenge,
+            ...personal.challenge,
+            commitments: Array.isArray(personal.challenge?.commitments) ? personal.challenge.commitments : [],
+            checkIns: Array.isArray(personal.challenge?.checkIns) ? personal.challenge.checkIns : [],
+          },
+          routineCheckIns: Array.isArray(personal.routineCheckIns) ? personal.routineCheckIns : [],
           calendar: { ...personalDefaults.calendar, ...personal.calendar },
           growth: { ...personalDefaults.growth, ...personal.growth },
           ai: { ...personalDefaults.ai, ...personal.ai },
@@ -300,6 +306,7 @@ function mergePersonalOSState(local: PersonalOSData, cloud: PersonalOSData): Per
     ...(localWins ? { ...cloud, ...local } : { ...local, ...cloud }),
     tasks: preferLocal(local.tasks ?? [], cloud.tasks ?? []),
     routines: preferLocal(local.routines ?? [], cloud.routines ?? []),
+    routineCheckIns: preferLocal(local.routineCheckIns ?? [], cloud.routineCheckIns ?? []),
     challenge: {
       ...(localWins
         ? { ...cloud.challenge, ...local.challenge }
@@ -307,6 +314,10 @@ function mergePersonalOSState(local: PersonalOSData, cloud: PersonalOSData): Per
       commitments: preferLocal(
         local.challenge?.commitments ?? [],
         cloud.challenge?.commitments ?? [],
+      ),
+      checkIns: preferLocal(
+        local.challenge?.checkIns ?? [],
+        cloud.challenge?.checkIns ?? [],
       ),
     },
     calendar: localWins
