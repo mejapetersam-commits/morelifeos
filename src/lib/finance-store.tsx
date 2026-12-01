@@ -359,6 +359,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const { data: session, isPending: sessionPending } = useSession();
   const userId = session?.user?.id;
   const storageKey = userId ? `${STORAGE_KEY}:user:${userId}` : `${STORAGE_KEY}:guest`;
+  const importedBackupKey = `${STORAGE_KEY}:legacy-imported:${userId ?? "guest"}`;
   const hydrated = !sessionPending && hydratedForKey === storageKey;
   const cloudReady = useRef(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -381,16 +382,17 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     }
     try {
       setLegacyBackupAvailable(
-        Boolean(localStorage.getItem(LEGACY_STORAGE_KEY)) ||
-        Boolean(localStorage.getItem(LEGACY_PERSONAL_OS_KEY)) ||
-        Boolean(userId && localStorage.getItem(GUEST_STORAGE_KEY)),
+        !localStorage.getItem(importedBackupKey) &&
+        (Boolean(localStorage.getItem(LEGACY_STORAGE_KEY)) ||
+          Boolean(localStorage.getItem(LEGACY_PERSONAL_OS_KEY)) ||
+          Boolean(userId && localStorage.getItem(GUEST_STORAGE_KEY))),
       );
     } catch {
       setLegacyBackupAvailable(false);
     }
     setSyncStatus(userId ? "syncing" : "local");
     setHydratedForKey(storageKey);
-  }, [sessionPending, storageKey, userId]);
+  }, [sessionPending, storageKey, userId, importedBackupKey]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -537,6 +539,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
               },
             };
           });
+          localStorage.setItem(importedBackupKey, "true");
           setLegacyBackupAvailable(false);
         } catch {
           setSyncStatus("error");
@@ -875,7 +878,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setState(pruneAllocations(processDueRecurring({ ...defaultState, ...next }))),
       syncStatus,
     }),
-    [state, syncStatus, hydrated, legacyBackupAvailable, storageKey],
+    [state, syncStatus, hydrated, legacyBackupAvailable, storageKey, importedBackupKey],
   );
 
   return (
