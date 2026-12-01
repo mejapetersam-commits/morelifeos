@@ -108,6 +108,12 @@ function InvestmentsPage() {
         description="Where your wealth is actually growing, and how fast."
       />
 
+      {summary.missingFxCurrencies.length > 0 && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl bg-coral/10 px-3 py-2 text-xs text-coral">
+          <AlertCircle className="h-4 w-4" />
+          Portfolio totals are partial. Add exchange rates for {summary.missingFxCurrencies.join(", ")} in Money.
+        </div>
+      )}
       {summary.accounts.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-surface p-12 text-center">
           <PiggyBank className="mx-auto h-8 w-8 text-muted-foreground" />
