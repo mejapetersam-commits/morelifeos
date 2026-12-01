@@ -386,7 +386,7 @@ export function generateInsights(state: FinanceState, m: FinanceMetrics): Insigh
   return out;
 }
 
-export function monthlySeries(txs: Transaction[], months = 6) {
+export function monthlySeries(txs: Transaction[], months = 6, accounts: Account[] = [], profile?: Profile) {
   const now = new Date();
   const out: { label: string; income: number; expenses: number; net: number }[] = [];
   for (let i = months - 1; i >= 0; i--) {
@@ -397,8 +397,17 @@ export function monthlySeries(txs: Transaction[], months = 6) {
       if (t.isOpeningBalance) continue;
       const td = new Date(t.date);
       if (td.getFullYear() === d.getFullYear() && td.getMonth() === d.getMonth()) {
-        if (t.type === "income") inc += t.amount;
-        else if (t.type === "expense") exp += t.amount;
+        const account = accounts.find((item) => item.id === t.accountId);
+        const snapshotIsCurrent = profile && t.exchangeRateBaseCurrency === profile.currency;
+        const rate = !profile
+          ? 1
+          : snapshotIsCurrent && t.exchangeRateToBase && t.exchangeRateToBase > 0
+            ? t.exchangeRateToBase
+            : exchangeRateToBase(account?.currency ?? profile.currency, profile);
+        if (rate === null) continue;
+        const amount = t.amount * rate;
+        if (t.type === "income") inc += amount;
+        else if (t.type === "expense") exp += amount;
       }
     }
     out.push({
