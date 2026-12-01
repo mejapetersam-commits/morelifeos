@@ -16,6 +16,7 @@ import type {
   TxType,
   ExchangeRateSet,
   Profile,
+  FinanceState,
   Debt,
 } from "@/lib/finance-types";
 import { Button } from "@/components/ui/button";
