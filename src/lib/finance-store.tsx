@@ -73,7 +73,11 @@ function normalizeFinanceState(value: unknown): FinanceState {
   return {
     ...defaultState,
     ...parsed,
-    profile: { ...defaultProfile, ...(parsed.profile ?? {}) },
+    profile: {
+      ...defaultProfile,
+      ...(parsed.profile ?? {}),
+      vision: Array.isArray(parsed.profile?.vision) ? parsed.profile.vision : [],
+    },
     accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
     transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
     goals: Array.isArray(parsed.goals) ? parsed.goals : [],
