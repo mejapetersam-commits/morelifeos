@@ -256,6 +256,7 @@ function WeekStats({
         </div>
       </div>
     </div>
+      {summary.missingFxCurrencies.length > 0 && <p className="mt-2 text-xs text-coral">Financial summary is partial; missing exchange rates for {summary.missingFxCurrencies.join(", ")}.</p>}
   );
 }
 
