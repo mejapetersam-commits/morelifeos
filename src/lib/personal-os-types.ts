@@ -68,6 +68,8 @@ export type PersonalOSData = {
     missedDayRule: MissedDayRule;
     recoveryDaysAllowed: number;
     completedAt?: string;
+    /** Local date key when the challenge was paused; used to freeze elapsed time. */
+    pausedAt?: string;
   };
   calendar: { embedUrl: string; label: string; timezone: string };
   growth: { goals: GrowthItem[]; learning: GrowthItem[]; skills: GrowthItem[]; projects: GrowthItem[]; milestones: GrowthItem[] };
