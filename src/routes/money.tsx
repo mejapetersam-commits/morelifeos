@@ -746,7 +746,6 @@ function EditAccountDialog({
             <Input id={uid + "-currency"} value={currency} onChange={(event) => setCurrency(event.target.value)} disabled={currencyLocked} />
             {currencyLocked && <p className="text-xs text-muted-foreground">Currency is locked after transactions exist to protect historical values. Create a new account if the currency needs to change.</p>}
           </div>
-          </div>
           <div className="space-y-1.5">
             <Label htmlFor={`${uid}-balance`}>Balance</Label>
             <Input
