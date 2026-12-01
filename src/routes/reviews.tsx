@@ -57,8 +57,19 @@ function Reviews() {
   );
 
   const submit = () => {
-    if (!Object.values(form).some((v) => v.trim())) return;
-    addReview({ weekOf: thisWeekStart.toISOString(), ...form });
+    if (!personalLoaded || !Object.values(form).some((v) => v.trim())) return;
+    const weekEndDate = new Date(thisWeekStart);
+    weekEndDate.setDate(weekEndDate.getDate() + 6);
+    addReview({
+      weekOf: thisWeekStart.toISOString(),
+      ...form,
+      financeSnapshot: {
+        weekStart: getDateKey(thisWeekStart, timezone),
+        weekEnd: getDateKey(weekEndDate, timezone),
+        ...thisWeek,
+      },
+      executionSnapshot: executionThisWeek,
+    });
     setForm({ wentWell: "", challenged: "", learned: "", focus: "" });
   };
 
@@ -128,7 +139,7 @@ function Reviews() {
             />
           </div>
           <div className="mt-6 flex justify-end">
-            <Button onClick={submit} className="bg-ocean text-ocean-foreground hover:bg-ocean/90">
+            <Button onClick={submit} disabled={!personalLoaded} className="bg-ocean text-ocean-foreground hover:bg-ocean/90">
               Save reflection
             </Button>
           </div>
