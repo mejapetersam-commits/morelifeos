@@ -656,7 +656,7 @@ function DebtManagement({ debts, profile, legacyDebt, onSetLegacyDebt, onAdd, on
             <div key={debt.id} className="rounded-xl border border-border bg-surface-elevated p-4">
               <div className="flex items-start justify-between gap-3">
                 <div><p className="font-semibold">{debt.name}</p><p className="text-xs text-muted-foreground">{debt.lender || debt.type.replace("_", " ")}</p></div>
-                <div className="flex gap-1"><EditDebtDialog debt={debt} onSave={(patch) => onUpdate(debt.id, patch)} /><button onClick={() => onRemove(debt.id)} className="rounded-lg p-2 text-muted-foreground hover:bg-accent" aria-label="Delete debt"><Trash2 className="h-4 w-4" /></button></div>
+                <div className="flex gap-1"><EditDebtDialog debt={debt} onSave={(patch) => onUpdate(debt.id, patch)} /><DeleteDebtDialog debt={debt} onDelete={() => onRemove(debt.id)} /></div>
               </div>
               <p className="mt-4 font-display text-xl font-semibold num">{formatMoney(debt.balance, debt.currency)}</p>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"><span>{debt.annualInterestRate}% APR</span><span>Minimum {formatMoney(debt.minimumPayment, debt.currency)}/mo</span>{debt.dueDay ? <span>Due day {debt.dueDay}</span> : null}</div>
@@ -717,6 +717,20 @@ function AddDebtDialog({ defaultCurrency, onAdd }: {
           <div className="space-y-1.5"><Label htmlFor="debt-due-day">Due day (optional)</Label><Input id="debt-due-day" type="number" min="1" max="31" value={dueDay} onChange={(event) => setDueDay(event.target.value)} /></div>
         </div>
         <Button onClick={submit} disabled={!name.trim() || !(Number(balance) > 0) || Number(rate) < 0 || Number(minimum) < 0} className="mt-4 w-full">Save debt</Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DeleteDebtDialog({ debt, onDelete }: { debt: Debt; onDelete: () => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild><button className="rounded-lg p-2 text-muted-foreground hover:bg-accent" aria-label="Delete debt"><Trash2 className="h-4 w-4" /></button></DialogTrigger>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Delete {debt.name}?</DialogTitle></DialogHeader>
+        <p className="text-sm text-muted-foreground">This removes the debt record from MoreLifeOS and changes your tracked liabilities. It does not affect your lender or bank account.</p>
+        <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button variant="destructive" onClick={() => { onDelete(); setOpen(false); }}>Delete debt</Button></div>
       </DialogContent>
     </Dialog>
   );
