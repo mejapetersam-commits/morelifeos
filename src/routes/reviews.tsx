@@ -259,6 +259,20 @@ function WeekStats({
   );
 }
 
+function ExecutionWeekStats({ summary, compact = false }: { summary: ReturnType<typeof computeExecutionWeekSummary>; compact?: boolean }) {
+  const hasActivity = summary.plannedTasks > 0 || summary.routinesScheduled > 0 || summary.challengeCheckIns > 0 || summary.growthMilestonesCompleted > 0 || summary.goalProgressUpdates > 0;
+  if (!hasActivity) return <p className={`text-xs text-muted-foreground ${compact ? "mt-3" : "mt-5"}`}>No execution or growth activity recorded for this week.</p>;
+  return (
+    <div className={`grid grid-cols-2 gap-3 ${compact ? "mt-3" : "mt-5"} sm:grid-cols-4`}>
+      <div className="rounded-xl bg-accent/40 p-3"><div className="text-[10px] uppercase tracking-wider text-muted-foreground">Tasks</div><div className="mt-1 text-sm font-semibold num">{summary.completedTasks}/{summary.plannedTasks}</div><div className="text-[10px] text-muted-foreground">{summary.taskCompletionRate}% completed · {summary.overdueTasks} overdue</div></div>
+      <div className="rounded-xl bg-accent/40 p-3"><div className="text-[10px] uppercase tracking-wider text-muted-foreground">Routines</div><div className="mt-1 text-sm font-semibold num">{summary.routinesCompleted}/{summary.routinesScheduled}</div><div className="text-[10px] text-muted-foreground">{summary.routineCompletionRate}% · {summary.routinesSkipped + summary.routinesMissed} skipped/missed</div></div>
+      <div className="rounded-xl bg-accent/40 p-3"><div className="text-[10px] uppercase tracking-wider text-muted-foreground">Challenge</div><div className="mt-1 text-sm font-semibold num">{summary.challengeCompletedDays} completed</div><div className="text-[10px] text-muted-foreground">{summary.challengePartialDays} partial · {summary.challengeMissedDays} missed</div></div>
+      <div className="rounded-xl bg-accent/40 p-3"><div className="text-[10px] uppercase tracking-wider text-muted-foreground">Growth</div><div className="mt-1 text-sm font-semibold num">{summary.growthMilestonesCompleted} milestones</div><div className="text-[10px] text-muted-foreground">{summary.goalProgressUpdates} goal updates</div></div>
+      {summary.goalProgressChanges.length > 0 && <div className="col-span-2 space-y-1 rounded-xl border border-border/60 p-3 sm:col-span-4"><div className="text-[10px] uppercase tracking-wider text-muted-foreground">Goal progress changes</div>{summary.goalProgressChanges.map((goal) => <div key={goal.goalId} className="flex items-center justify-between gap-2 text-xs"><span className="truncate">{goal.name}</span><span className="shrink-0 num">{goal.previousProgress}% → {goal.currentProgress}% ({goal.delta > 0 ? "+" : ""}{goal.delta}%)</span></div>)}</div>}
+    </div>
+  );
+}
+
 function ReflectField({
   label,
   value,
