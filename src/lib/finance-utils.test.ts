@@ -10,6 +10,8 @@ import {
   computePipelineMetrics,
   computeInvestmentSummary,
   calculateDebtPayoffPlan,
+  computeEmergencyFundCoverage,
+  computeCashFlowForecast,
 } from "./finance-utils";
 import type { FinanceState, Transaction, Account } from "./finance-types";
 
@@ -259,6 +261,44 @@ describe("futureValue", () => {
     const annual = futureValue(10_000, 12, 1, "annually");
     const monthly = futureValue(10_000, 12, 1, "monthly");
     expect(monthly).toBeGreaterThan(annual);
+  });
+});
+
+describe("financial planning projections", () => {
+  it("calculates emergency fund coverage only from budgets marked essential", () => {
+    const state = makeState({
+      accounts: [makeAccount({ balance: 60_000 })],
+      budgets: [
+        { id: "housing", category: "Housing", monthlyLimit: 20_000, essential: true },
+        { id: "food", category: "Food", monthlyLimit: 10_000, essential: true },
+        { id: "leisure", category: "Lifestyle", monthlyLimit: 5_000, essential: false },
+      ],
+    });
+    const coverage = computeEmergencyFundCoverage(state, 3);
+    expect(coverage.essentialMonthlySpend).toBe(30_000);
+    expect(coverage.monthsCovered).toBe(2);
+    expect(coverage.targetAmount).toBe(90_000);
+    expect(coverage.shortfall).toBe(30_000);
+  });
+
+  it("forecasts cash using completed-month averages and probability-weighted pipeline income", () => {
+    const state = makeState({
+      accounts: [makeAccount({ balance: 5_000 })],
+      transactions: [
+        makeTx({ id: "income", type: "income", amount: 1_000, date: "2026-11-15T12:00:00.000Z" }),
+        makeTx({ id: "expense", type: "expense", amount: 500, date: "2026-11-20T12:00:00.000Z" }),
+      ],
+      opportunities: [{
+        id: "opp", client: "Client", amount: 1_000, expectedDate: "2027-01-15T12:00:00.000Z",
+        status: "confirmed", probability: 50, createdAt: "",
+      }],
+    });
+    const forecast = computeCashFlowForecast(state, 1, new Date("2026-12-15T12:00:00.000Z"));
+    expect(forecast.historyMonths).toBe(1);
+    expect(forecast.averageMonthlyIncome).toBe(1_000);
+    expect(forecast.averageMonthlyExpenses).toBe(500);
+    expect(forecast.months[0].pipelineIncome).toBe(500);
+    expect(forecast.months[0].closingCash).toBe(6_000);
   });
 });
 
