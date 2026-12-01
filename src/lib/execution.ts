@@ -196,7 +196,7 @@ export function computeExecutionWeekSummary(
     const routine = activeRoutines.find((candidate) => candidate.id === item.routineId);
     return routine?.cadence.toLowerCase() === "weekly" ? item.routineId : `${item.routineId}:${item.date}`;
   };
-  const uniqueRoutineRecords = Array.from(new Map(routineRecords.map((item) => [routineKey(item), item])).values());
+  const uniqueRoutineRecords = Array.from(new Map([...routineRecords].sort((left, right) => left.date.localeCompare(right.date)).map((item) => [routineKey(item), item])).values());
   const routinesCompleted = uniqueRoutineRecords.filter((item) => item.status === "completed").length;
   const routinesSkipped = uniqueRoutineRecords.filter((item) => item.status === "skipped").length;
   const routinesMissed = uniqueRoutineRecords.filter((item) => item.status === "missed").length;
