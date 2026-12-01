@@ -553,6 +553,54 @@ function EmptyState({ text }: { text: string }) {
   );
 }
 
+function ExchangeRatesDialog({
+  baseCurrency, currencies, value, onSave,
+}: {
+  baseCurrency: string;
+  currencies: string[];
+  value?: ExchangeRateSet;
+  onSave: (rates: ExchangeRateSet) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const currentRates = value?.baseCurrency === baseCurrency ? value.rates : {};
+  const openWithReset = (next: boolean) => {
+    if (next) setDraft(Object.fromEntries(currencies.map((code) => [code, currentRates[code] ? String(currentRates[code]) : ""])));
+    setOpen(next);
+  };
+  const save = () => {
+    const rates: Record<string, number> = { [baseCurrency]: 1 };
+    for (const code of currencies) {
+      const rate = Number(draft[code]);
+      if (!Number.isFinite(rate) || rate <= 0) return;
+      rates[code] = rate;
+    }
+    onSave({ baseCurrency, rates, updatedAt: new Date().toISOString() });
+    setOpen(false);
+  };
+  return (
+    <Dialog open={open} onOpenChange={openWithReset}>
+      <DialogTrigger asChild><Button variant="outline" size="sm">Manage exchange rates</Button></DialogTrigger>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Exchange rates</DialogTitle></DialogHeader>
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">Enter how many {baseCurrency} one unit of each foreign currency is worth. These are manual estimates, not live market quotes.</p>
+          {currencies.map((code) => (
+            <div key={code} className="grid grid-cols-[1fr_1.4fr] items-center gap-3">
+              <Label htmlFor={"fx-" + code}>1 {code} =</Label>
+              <div className="flex items-center gap-2">
+                <Input id={"fx-" + code} type="number" min="0.000001" step="any" value={draft[code] ?? ""} onChange={(event) => setDraft((current) => ({ ...current, [code]: event.target.value }))} placeholder={baseCurrency} />
+                <span className="shrink-0 text-xs text-muted-foreground">{baseCurrency}</span>
+              </div>
+            </div>
+          ))}
+          <Button onClick={save} className="w-full">Save rates</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function AddAccountDialog({
   onAdd,
   defaultCurrency,
