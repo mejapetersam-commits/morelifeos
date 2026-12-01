@@ -232,7 +232,8 @@ function applyTxToAccounts(accounts: Account[], tx: Transaction): Account[] {
 
 function prepareTransaction(state: FinanceState, transaction: Transaction): Transaction | null {
   const source = state.accounts.find((account) => account.id === transaction.accountId);
-  const sourceCurrency = source?.currency ?? state.profile.currency;
+  if (!source) return null;
+  const sourceCurrency = source.currency;
   const sourceRate = exchangeRateToBase(sourceCurrency, state.profile);
   let toAmount = transaction.toAmount;
 
