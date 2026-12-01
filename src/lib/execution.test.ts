@@ -55,6 +55,12 @@ describe("execution date and consistency calculations", () => {
     expect(isRoutineDueOnDate(routine, "2026-12-04", [])).toBe(true);
   });
 
+  it("uses selected weekdays for custom routines", () => {
+    const routine = { id: "r4", title: "Study", cadence: "Custom", time: "", daysOfWeek: [1, 3, 5] };
+    expect(isRoutineDueOnDate(routine, "2026-12-02", [])).toBe(true);
+    expect(isRoutineDueOnDate(routine, "2026-12-05", [])).toBe(false);
+  });
+
   it("tracks weekly routines by completed weeks rather than consecutive days", () => {
     const routine = { id: "r3", title: "Weekly review", cadence: "Weekly", time: "" };
     const checkIns = [
