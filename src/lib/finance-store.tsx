@@ -97,6 +97,7 @@ function normalizeFinanceState(value: unknown): FinanceState {
           challenge: {
             ...personalDefaults.challenge,
             ...personal.challenge,
+            active: Array.isArray(personal.challenge?.checkIns) ? personal.challenge.active : false,
             commitments: Array.isArray(personal.challenge?.commitments) ? personal.challenge.commitments : [],
             checkIns: Array.isArray(personal.challenge?.checkIns) ? personal.challenge.checkIns : [],
           },
