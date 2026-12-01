@@ -231,7 +231,8 @@ function prepareTransaction(state: FinanceState, transaction: Transaction): Tran
   const sourceRate = exchangeRateToBase(sourceCurrency, state.profile);
   let toAmount = transaction.toAmount;
 
-  if ((transaction.type === "transfer" || transaction.type === "investment") && transaction.toAccountId) {
+  if (transaction.type === "transfer" || transaction.type === "investment") {
+    if (!transaction.toAccountId || transaction.toAccountId === transaction.accountId) return null;
     const destination = state.accounts.find((account) => account.id === transaction.toAccountId);
     if (!destination) return null;
     if (toAmount === undefined) {
