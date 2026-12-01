@@ -314,7 +314,7 @@ export function generateInsights(state: FinanceState, m: FinanceMetrics): Insigh
   }
 
   const emergencyFund = computeEmergencyFundCoverage(state, 3);
-  if (emergencyFund.essentialMonthlySpend > 0 && (emergencyFund.monthsCovered ?? 0) < 3) {
+  if (emergencyFund.essentialMonthlySpend > 0 && emergencyFund.missingFxCurrencies.length === 0 && (emergencyFund.monthsCovered ?? 0) < 3) {
     out.push({
       id: "emergency-fund-gap",
       tone: "attention",
@@ -336,7 +336,7 @@ export function generateInsights(state: FinanceState, m: FinanceMetrics): Insigh
   }
 
   const forecast = computeCashFlowForecast(state, 3);
-  const cashShortfall = forecast.historyMonths > 0 ? forecast.months.find((month) => month.closingCash < 0) : undefined;
+  const cashShortfall = forecast.historyMonths > 0 && forecast.missingFxCurrencies.length === 0 ? forecast.months.find((month) => month.closingCash < 0) : undefined;
   if (cashShortfall) {
     out.push({
       id: "forecast-cash-shortfall",
