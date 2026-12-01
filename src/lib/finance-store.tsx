@@ -218,27 +218,38 @@ export function mergeById<T extends { id: string }>(local: T[], cloud: T[]): T[]
 }
 
 function mergePersonalOSState(local: PersonalOSData, cloud: PersonalOSData): PersonalOSData {
+  // An older device may have the new default object but no migrated data.
+  // In that case, cloud preferences win; once migration is marked complete,
+  // local edits made during an in-flight cloud pull take precedence.
+  const localIsCurrent = local.legacyMigrationVersion === 1;
+  const preferLocal = <T extends { id: string }>(localItems: T[], cloudItems: T[]) =>
+    localIsCurrent ? mergeById(localItems, cloudItems) : mergeById(cloudItems, localItems);
+
   return {
-    ...cloud,
-    ...local,
-    tasks: mergeById(local.tasks ?? [], cloud.tasks ?? []),
-    routines: mergeById(local.routines ?? [], cloud.routines ?? []),
+    ...(localIsCurrent ? { ...cloud, ...local } : { ...local, ...cloud }),
+    tasks: preferLocal(local.tasks ?? [], cloud.tasks ?? []),
+    routines: preferLocal(local.routines ?? [], cloud.routines ?? []),
     challenge: {
-      ...cloud.challenge,
-      ...local.challenge,
-      commitments: mergeById(local.challenge?.commitments ?? [], cloud.challenge?.commitments ?? []),
+      ...(localIsCurrent
+        ? { ...cloud.challenge, ...local.challenge }
+        : { ...local.challenge, ...cloud.challenge }),
+      commitments: preferLocal(
+        local.challenge?.commitments ?? [],
+        cloud.challenge?.commitments ?? [],
+      ),
     },
-    calendar: { ...cloud.calendar, ...local.calendar },
+    calendar: localIsCurrent
+      ? { ...cloud.calendar, ...local.calendar }
+      : { ...local.calendar, ...cloud.calendar },
     growth: {
-      ...cloud.growth,
-      ...local.growth,
-      goals: mergeById(local.growth?.goals ?? [], cloud.growth?.goals ?? []),
-      learning: mergeById(local.growth?.learning ?? [], cloud.growth?.learning ?? []),
-      skills: mergeById(local.growth?.skills ?? [], cloud.growth?.skills ?? []),
-      projects: mergeById(local.growth?.projects ?? [], cloud.growth?.projects ?? []),
-      milestones: mergeById(local.growth?.milestones ?? [], cloud.growth?.milestones ?? []),
+      ...(localIsCurrent ? { ...cloud.growth, ...local.growth } : { ...local.growth, ...cloud.growth }),
+      goals: preferLocal(local.growth?.goals ?? [], cloud.growth?.goals ?? []),
+      learning: preferLocal(local.growth?.learning ?? [], cloud.growth?.learning ?? []),
+      skills: preferLocal(local.growth?.skills ?? [], cloud.growth?.skills ?? []),
+      projects: preferLocal(local.growth?.projects ?? [], cloud.growth?.projects ?? []),
+      milestones: preferLocal(local.growth?.milestones ?? [], cloud.growth?.milestones ?? []),
     },
-    ai: { ...cloud.ai, ...local.ai },
+    ai: localIsCurrent ? { ...cloud.ai, ...local.ai } : { ...local.ai, ...cloud.ai },
   };
 }
 
