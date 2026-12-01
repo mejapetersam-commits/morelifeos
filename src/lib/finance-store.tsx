@@ -655,8 +655,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
               description: "Opening balance",
               isOpeningBalance: true,
             };
-            accounts = applyTxToAccounts(accounts, tx);
-            transactions = [tx, ...transactions];
+            const prepared = prepareTransaction({ ...s, accounts }, tx) ?? tx;
+            accounts = applyTxToAccounts(accounts, prepared);
+            transactions = [prepared, ...transactions];
           }
           return { ...s, accounts, transactions };
         }),
@@ -680,7 +681,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           };
           // Backfill only — the balance is already correct, so this
           // deliberately does NOT go through applyTxToAccounts.
-          return { ...s, transactions: [tx, ...s.transactions] };
+          const prepared = prepareTransaction(s, tx) ?? tx;
+          return { ...s, transactions: [prepared, ...s.transactions] };
         }),
       updateAccount: (id, patch) =>
         setState((s) => ({
