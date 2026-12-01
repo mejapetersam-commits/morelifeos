@@ -892,6 +892,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             amount,
             category: "Savings",
             accountId,
+            goalId,
             date: new Date().toISOString(),
             description: `Contribution to ${goal.name}`,
           };
