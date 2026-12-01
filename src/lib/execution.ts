@@ -171,6 +171,7 @@ export function computeExecutionWeekSummary(
   goals: Goal[],
   weekStartDate: string,
   timeZone = "Africa/Nairobi",
+  todayDate = new Date(),
 ): ExecutionWeekSummary {
   const start = dateNumber(weekStartDate);
   const end = start + 7;
@@ -202,7 +203,7 @@ export function computeExecutionWeekSummary(
 
   const challengeStart = dateNumber(data.challenge.startDate);
   const challengeEnd = challengeStart + Math.max(1, data.challenge.duration || 1) - 1;
-  const todayNumber = dateNumber(getDateKey(new Date(), timeZone));
+  const todayNumber = dateNumber(getDateKey(todayDate, timeZone));
   const challengeRecords = data.challenge.checkIns.filter((item) =>
     isDateKeyInRange(item.date, start, end) &&
     dateNumber(item.date) >= challengeStart &&
