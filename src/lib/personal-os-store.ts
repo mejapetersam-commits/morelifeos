@@ -41,9 +41,18 @@ export function usePersonalOS() {
     setLoaded(true);
   }, [hydrated, setPersonalOS, state.personalOS]);
 
+  const setData = (
+    update: PersonalOSData | ((current: PersonalOSData) => PersonalOSData),
+  ) => {
+    setPersonalOS((current) => ({
+      ...(typeof update === "function" ? update(current) : update),
+      updatedAt: new Date().toISOString(),
+    }));
+  };
+
   return {
     data: state.personalOS ?? createDefaultPersonalOS(),
-    setData: setPersonalOS,
+    setData,
     loaded,
   };
 }
