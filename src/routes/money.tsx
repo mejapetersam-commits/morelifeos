@@ -1264,7 +1264,7 @@ function EditTransactionDialog({
   const [type, setType] = useState<TxType>(transaction.type);
   const [amount, setAmount] = useState(String(transaction.amount));
   const [toAmount, setToAmount] = useState(String(transaction.toAmount ?? transaction.amount));
-  const [category, setCategory = useState(String(transaction.category));
+  const [category, setCategory] = useState(String(transaction.category));
   const [date, setDate] = useState(transaction.date.slice(0, 10));
   const [description, setDescription] = useState(transaction.description || "");
   const uid = useId();
