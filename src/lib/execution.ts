@@ -213,8 +213,9 @@ export function computeExecutionWeekSummary(
   const explicitMissedDays = challengeRecords.filter((item) => item.status === "missed").length;
   const recordedChallengeDates = new Set(challengeRecords.map((item) => item.date));
   let implicitMissedDays = 0;
-  const firstChallengeDay = Math.max(start, challengeStart);
-  const lastChallengeDay = Math.min(end - 1, challengeEnd, todayNumber - 1);
+  const challengeTracked = data.challenge.active || Boolean(data.challenge.completedAt) || data.challenge.checkIns.length > 0;
+  const firstChallengeDay = challengeTracked ? Math.max(start, challengeStart) : 1;
+  const lastChallengeDay = challengeTracked ? Math.min(end - 1, challengeEnd, todayNumber - 1) : 0;
   for (let day = firstChallengeDay; day <= lastChallengeDay; day++) {
     if (!recordedChallengeDates.has(keyFromDateNumber(day))) implicitMissedDays += 1;
   }
