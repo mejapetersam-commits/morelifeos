@@ -699,7 +699,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         })),
       addTransaction: (t) =>
         setState((s) => {
-          const tx: Transaction = { ...t, id: uid() };
+          const tx = prepareTransaction(s, { ...t, id: uid() });
+          if (!tx) return s;
           return {
             ...s,
             accounts: applyTxToAccounts(s.accounts, tx),
@@ -710,9 +711,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setState((s) => {
           const old = s.transactions.find((t) => t.id === id);
           if (!old) return s;
-          const reversed: Transaction = { ...old, amount: -old.amount };
+          const reversed = reverseTransaction(old);
           const accountsAfterReversal = applyTxToAccounts(s.accounts, reversed);
-          const updated: Transaction = { ...old, ...patch };
+          const updated = prepareTransaction({ ...s, accounts: accountsAfterReversal }, { ...old, ...patch });
+          if (!updated) return s;
           const accounts = applyTxToAccounts(accountsAfterReversal, updated);
           return {
             ...s,
@@ -744,7 +746,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setState((s) => {
           const tx = s.transactions.find((t) => t.id === id);
           if (!tx) return s;
-          const reversed: Transaction = { ...tx, amount: -tx.amount };
+          const reversed = reverseTransaction(tx);
           return {
             ...s,
             accounts: applyTxToAccounts(s.accounts, reversed),
