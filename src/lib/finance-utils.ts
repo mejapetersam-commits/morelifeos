@@ -8,6 +8,7 @@ import type {
   Transaction,
   TxType,
   Profile,
+  Debt,
 } from "./finance-types";
 
 export function greeting(now = new Date(), name?: string) {
@@ -491,6 +492,91 @@ export function computeInvestmentSummary(state: FinanceState): InvestmentSummary
   };
 }
 
+export interface DebtPayoffPlan {
+  strategy: "snowball" | "avalanche";
+  monthsToPayoff: number | null;
+  payoffDate: string | null;
+  totalInterest: number;
+  totalPaid: number;
+  schedule: { month: number; remaining: number; interest: number; paid: number }[];
+  missingFxCurrencies: string[];
+}
+
+/** Projects debt repayment in the profile currency using fixed monthly minimums and optional extra payment. */
+export function calculateDebtPayoffPlan(
+  debts: Debt[],
+  profile: Profile,
+  extraMonthlyPayment = 0,
+  strategy: "snowball" | "avalanche" = "avalanche",
+  startDate = new Date(),
+): DebtPayoffPlan {
+  const missingFx = new Set<string>();
+  const balances = debts.map((debt) => {
+    const balance = convertToBase(debt.balance, debt.currency, profile);
+    const minimum = convertToBase(debt.minimumPayment, debt.currency, profile);
+    if (balance === null || minimum === null) missingFx.add(debt.currency);
+    return {
+      id: debt.id,
+      balance: Math.max(0, balance ?? 0),
+      minimum: Math.max(0, minimum ?? 0),
+      annualInterestRate: Math.max(0, debt.annualInterestRate || 0),
+    };
+  }).filter((debt) => debt.balance > 0);
+  const schedule: DebtPayoffPlan["schedule"] = [];
+  let totalInterest = 0;
+  let totalPaid = 0;
+  let monthsToPayoff: number | null = balances.length === 0 ? 0 : null;
+
+  if (balances.length === 0) {
+    return { strategy, monthsToPayoff, payoffDate: startDate.toISOString(), totalInterest, totalPaid, schedule, missingFxCurrencies: Array.from(missingFx).sort() };
+  }
+
+  const extra = Math.max(0, Number.isFinite(extraMonthlyPayment) ? extraMonthlyPayment : 0);
+  for (let month = 1; month <= 600; month++) {
+    let monthInterest = 0;
+    let monthPaid = 0;
+    for (const debt of balances) {
+      const interest = debt.balance * (debt.annualInterestRate / 1200);
+      debt.balance += interest;
+      monthInterest += interest;
+      totalInterest += interest;
+      const payment = Math.min(debt.balance, debt.minimum);
+      debt.balance -= payment;
+      monthPaid += payment;
+      totalPaid += payment;
+    }
+
+    let extraRemaining = extra;
+    const priority = balances.filter((debt) => debt.balance > 0.01).sort((left, right) =>
+      strategy === "snowball"
+        ? left.balance - right.balance
+        : right.annualInterestRate - left.annualInterestRate,
+    );
+    for (const debt of priority) {
+      if (extraRemaining <= 0) break;
+      const payment = Math.min(debt.balance, extraRemaining);
+      debt.balance -= payment;
+      extraRemaining -= payment;
+      monthPaid += payment;
+      totalPaid += payment;
+    }
+
+    const remaining = balances.reduce((sum, debt) => sum + debt.balance, 0);
+    schedule.push({ month, remaining, interest: monthInterest, paid: monthPaid });
+    if (remaining <= 0.01) {
+      monthsToPayoff = month;
+      break;
+    }
+    if (monthPaid <= monthInterest + 0.001 && extra === 0) break;
+  }
+
+  const payoffDate = monthsToPayoff === null ? null : (() => {
+    const date = new Date(startDate);
+    date.setMonth(date.getMonth() + monthsToPayoff);
+    return date.toISOString();
+  })();
+  return { strategy, monthsToPayoff, payoffDate, totalInterest, totalPaid, schedule, missingFxCurrencies: Array.from(missingFx).sort() };
+}
 // ─── Income Pipeline ───────────────────────────────────────────────────
 
 export interface PipelineMetrics {
