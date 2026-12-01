@@ -7,7 +7,7 @@ import { usePersonalOS } from "@/lib/personal-os-store";
 import { calculateChallengeStats, getDateKey, isRoutineDueOnDate } from "@/lib/execution";
 import { computeMetrics, formatMoney, greeting } from "@/lib/finance-utils";
 import {
-  ArrowUpRight, CalendarDays, CheckCircle2, Wallet, Target, Sparkles,
+  ArrowUpRight, ArrowRight, CalendarDays, CheckCircle2, Wallet, Target, Sparkles,
   ClipboardCheck, Plus, ChevronRight, CalendarCheck, Repeat2, AlertCircle,
 } from "lucide-react";
 
