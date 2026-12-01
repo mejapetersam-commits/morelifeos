@@ -156,7 +156,10 @@ function Reviews() {
             <h2 className="mb-4 font-display text-xl font-semibold">Previous reflections</h2>
             <div className="space-y-4">
               {state.reviews.map((r) => {
-                const weekStats = computeWeekSummary(state, new Date(r.weekOf));
+                const reviewDate = new Date(r.weekOf);
+                const weekStats = computeWeekSummary(state, reviewDate);
+                const reviewWeekKey = getDateKey(reviewDate, timezone);
+                const weekExecution = computeExecutionWeekSummary(personalData, state.goals, reviewWeekKey, timezone);
                 const weekDecisions = decisionsForWeek(r.weekOf);
                 return (
                   <div key={r.id} className="rounded-2xl bg-surface-elevated p-6 shadow-soft">
@@ -164,6 +167,7 @@ function Reviews() {
                       Week of {new Date(r.weekOf).toLocaleDateString()}
                     </div>
                     <WeekStats summary={weekStats} currency={currency} compact />
+                    <ExecutionWeekStats summary={weekExecution} compact />
                     <div className="mt-4 grid gap-4 text-sm md:grid-cols-2">
                       {r.wentWell && <Entry label="Went well">{r.wentWell}</Entry>}
                       {r.challenged && <Entry label="Challenged">{r.challenged}</Entry>}
