@@ -503,8 +503,8 @@ export function computePipelineMetrics(state: FinanceState): PipelineMetrics {
 
 // ─── Income Sources ────────────────────────────────────────────────────
 
-function sumInRange(txs: Transaction[], sourceId: string, start: Date, end: Date) {
-  return txs
+function sumInRange(state: FinanceState, sourceId: string, start: Date, end: Date) {
+  return state.transactions
     .filter(
       (t) =>
         t.type === "income" &&
@@ -512,7 +512,7 @@ function sumInRange(txs: Transaction[], sourceId: string, start: Date, end: Date
         new Date(t.date) >= start &&
         new Date(t.date) < end,
     )
-    .reduce((s, t) => s + t.amount, 0);
+    .reduce((sum, transaction) => sum + (transactionToBase(state, transaction) ?? 0), 0);
 }
 
 export interface SourceAnalytics {
@@ -537,7 +537,7 @@ export function computeSourceAnalytics(state: FinanceState): SourceAnalytics[] {
   const farPast = new Date(2000, 0, 1);
 
   const totalThisMonth = state.incomeSources.reduce(
-    (s, src) => s + sumInRange(state.transactions, src.id, monthStart, nextMonthStart),
+    (s, src) => s + sumInRange(state, src.id, monthStart, nextMonthStart),
     0,
   );
 
@@ -550,14 +550,14 @@ export function computeSourceAnalytics(state: FinanceState): SourceAnalytics[] {
   }
 
   const base = state.incomeSources.map((source) => {
-    const thisMonth = sumInRange(state.transactions, source.id, monthStart, nextMonthStart);
-    const lastMonth = sumInRange(state.transactions, source.id, lastMonthStart, monthStart);
-    const allTime = sumInRange(state.transactions, source.id, farPast, new Date(2100, 0, 1));
-    const ytd = sumInRange(state.transactions, source.id, yearStart, yearEnd);
+    const thisMonth = sumInRange(state, source.id, monthStart, nextMonthStart);
+    const lastMonth = sumInRange(state, source.id, lastMonthStart, monthStart);
+    const allTime = sumInRange(state, source.id, farPast, new Date(2100, 0, 1));
+    const ytd = sumInRange(state, source.id, yearStart, yearEnd);
     const momGrowthPct = lastMonth > 0 ? ((thisMonth - lastMonth) / lastMonth) * 100 : null;
     const pctContributionThisMonth = totalThisMonth > 0 ? (thisMonth / totalThisMonth) * 100 : 0;
     const monthlyAmounts = monthWindows.map(([s, e]) =>
-      sumInRange(state.transactions, source.id, s, e),
+      sumInRange(state, source.id, s, e),
     );
     return {
       source,
