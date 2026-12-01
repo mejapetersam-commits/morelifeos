@@ -92,6 +92,99 @@ function InboxPage() {
   );
 }
 
+function ConvertTaskDialog({ item, onConvert }: { item: InboxItem; onConvert: (task: Omit<PlanTask, "id">) => void }) {
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState(item.content);
+  const [dueDate, setDueDate] = useState(new Date().toISOString().slice(0, 10));
+  const [priority, setPriority] = useState<PlanTask["priority"]>("Normal");
+  const submit = () => {
+    if (!title.trim() || !dueDate) return;
+    onConvert({ title: title.trim(), dueDate, priority, done: false, status: "open", description: item.content });
+    setOpen(false);
+  };
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <Button size="sm" variant="outline" onClick={() => { setTitle(item.content); setOpen(true); }}>Create task</Button>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Convert capture to a Plan task</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1.5"><Label htmlFor={"capture-task-title-" + item.id}>Task title</Label><Input id={"capture-task-title-" + item.id} value={title} onChange={(event) => setTitle(event.target.value)} /></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5"><Label htmlFor={"capture-task-date-" + item.id}>Due date</Label><Input id={"capture-task-date-" + item.id} type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></div>
+            <div className="space-y-1.5"><Label>Priority</Label><Select value={priority} onValueChange={(value) => setPriority(value as PlanTask["priority"])}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Low">Low</SelectItem><SelectItem value="Normal">Normal</SelectItem><SelectItem value="High">High</SelectItem></SelectContent></Select></div>
+          </div>
+          <p className="text-xs text-muted-foreground">The original capture is preserved in the archived inbox with a link to this task.</p>
+          <Button className="w-full" onClick={submit} disabled={!title.trim() || !dueDate}>Create task</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ConvertGoalDialog({ item, onConvert }: { item: InboxItem; onConvert: (goal: Omit<Goal, "id" | "createdAt">) => void }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(item.content);
+  const [category, setCategory] = useState<GoalCategory>("Personal");
+  const [deadline, setDeadline] = useState("");
+  const submit = () => {
+    if (!name.trim()) return;
+    onConvert({ name: name.trim(), kind: "personal", category, description: item.content, target: 0, saved: 0, deadline, status: "Not started", progress: 0 });
+    setOpen(false);
+  };
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <Button size="sm" variant="outline" onClick={() => { setName(item.content); setOpen(true); }}>Create goal</Button>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Convert capture to a personal goal</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1.5"><Label htmlFor={"capture-goal-name-" + item.id}>Goal name</Label><Input id={"capture-goal-name-" + item.id} value={name} onChange={(event) => setName(event.target.value)} /></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5"><Label>Category</Label><Select value={category} onValueChange={(value) => setCategory(value as GoalCategory)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Personal">Personal</SelectItem><SelectItem value="Career">Career</SelectItem><SelectItem value="Health">Health</SelectItem><SelectItem value="Learning">Learning</SelectItem><SelectItem value="Business">Business</SelectItem><SelectItem value="Custom">Custom</SelectItem></SelectContent></Select></div>
+            <div className="space-y-1.5"><Label htmlFor={"capture-goal-date-" + item.id}>Target date (optional)</Label><Input id={"capture-goal-date-" + item.id} type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} /></div>
+          </div>
+          <Button className="w-full" onClick={submit} disabled={!name.trim()}>Create goal</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ConvertExpenseDialog({ item, accounts, currency, onConvert }: {
+  item: InboxItem;
+  accounts: Account[];
+  currency: string;
+  onConvert: (transaction: Omit<Transaction, "id">) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const [amount, setAmount] = useState("");
+  const [category, setCategory] = useState("Other");
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const selectedAccount = accounts.find((account) => account.id === accountId);
+  const submit = () => {
+    if (!selectedAccount || !(Number(amount) > 0) || !date) return;
+    onConvert({ type: "expense", amount: Number(amount), category, accountId, date: new Date(date + "T12:00:00").toISOString(), description: item.content });
+    setOpen(false);
+  };
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <Button size="sm" variant="outline" onClick={() => { setAccountId(accounts[0]?.id ?? ""); setOpen(true); }}>Log expense</Button>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Convert capture to an expense</DialogTitle></DialogHeader>
+        {accounts.length === 0 ? <p className="text-sm text-muted-foreground">Create an account in Money before logging an expense.</p> : <div className="space-y-3">
+          <div className="space-y-1.5"><Label>Account</Label><Select value={accountId} onValueChange={setAccountId}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name} · {account.currency}</SelectItem>)}</SelectContent></Select></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5"><Label htmlFor={"capture-expense-amount-" + item.id}>Amount ({selectedAccount?.currency ?? currency})</Label><Input id={"capture-expense-amount-" + item.id} type="number" min="0.01" step="any" value={amount} onChange={(event) => setAmount(event.target.value)} /></div>
+            <div className="space-y-1.5"><Label htmlFor={"capture-expense-date-" + item.id}>Date</Label><Input id={"capture-expense-date-" + item.id} type="date" value={date} onChange={(event) => setDate(event.target.value)} /></div>
+          </div>
+          <div className="space-y-1.5"><Label>Category</Label><Select value={category} onValueChange={setCategory}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["Food", "Transport", "Housing", "Lifestyle", "Business", "Investment", "Savings", "Debt", "Other"].map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
+          {selectedAccount && selectedAccount.currency !== currency && <p className="text-xs text-muted-foreground">This expense will be saved in {selectedAccount.currency}. Add its exchange rate in Money to include it in base-currency totals.</p>}
+          <Button className="w-full" onClick={submit} disabled={!selectedAccount || !(Number(amount) > 0) || !date}>Save expense</Button>
+        </div>}
+      </DialogContent>
+    </Dialog>
+  );
+}
 function InboxRow({
   item,
   archived,
