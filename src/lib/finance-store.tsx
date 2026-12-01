@@ -306,7 +306,7 @@ function mergePersonalOSState(local: PersonalOSData, cloud: PersonalOSData): Per
     (cloudUpdatedAt === 0 && Boolean(local.legacyImportedAt));
   const preferLocal = <T extends { id: string }>(localItems: T[], cloudItems: T[]) =>
     localWins ? mergeById(localItems, cloudItems) : mergeById(cloudItems, localItems);
-  const preferLocalByKey = <T>(localItems: T[], cloudItems: T[], key: (item: T) => string) =>
+  const preferLocalByKey = <T,>(localItems: T[], cloudItems: T[], key: (item: T) => string) =>
     localWins ? mergeByKey(localItems, cloudItems, key) : mergeByKey(cloudItems, localItems, key);
   const latestTimestamp =
     localUpdatedAt >= cloudUpdatedAt ? local.updatedAt : cloud.updatedAt;
