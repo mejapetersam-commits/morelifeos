@@ -9,6 +9,7 @@ import {
   monthlySeries,
   computePipelineMetrics,
   computeInvestmentSummary,
+  calculateDebtPayoffPlan,
 } from "./finance-utils";
 import type { FinanceState, Transaction, Account } from "./finance-types";
 
@@ -258,6 +259,36 @@ describe("futureValue", () => {
     const annual = futureValue(10_000, 12, 1, "annually");
     const monthly = futureValue(10_000, 12, 1, "monthly");
     expect(monthly).toBeGreaterThan(annual);
+  });
+});
+
+describe("calculateDebtPayoffPlan", () => {
+  const debts = [
+    { id: "small-high", name: "Card", type: "credit_card" as const, balance: 1_000, currency: "KSh", annualInterestRate: 24, minimumPayment: 50, createdAt: "", updatedAt: "" },
+    { id: "large-low", name: "Loan", type: "loan" as const, balance: 5_000, currency: "KSh", annualInterestRate: 10, minimumPayment: 150, createdAt: "", updatedAt: "" },
+  ];
+
+  it("projects a finite payoff date and positive interest for amortising debt", () => {
+    const plan = calculateDebtPayoffPlan([debts[0]], makeState().profile, 50, "avalanche", new Date("2026-12-01T00:00:00.000Z"));
+    expect(plan.monthsToPayoff).not.toBeNull();
+    expect(plan.totalInterest).toBeGreaterThan(0);
+    expect(plan.totalPaid).toBeGreaterThan(1_000);
+    expect(plan.payoffDate).not.toBeNull();
+  });
+
+  it("compares avalanche and snowball strategies using the same payment budget", () => {
+    const avalanche = calculateDebtPayoffPlan(debts, makeState().profile, 200, "avalanche");
+    const snowball = calculateDebtPayoffPlan(debts, makeState().profile, 200, "snowball");
+    expect(avalanche.monthsToPayoff).not.toBeNull();
+    expect(snowball.monthsToPayoff).not.toBeNull();
+    expect(avalanche.totalInterest).toBeLessThanOrEqual(snowball.totalInterest);
+  });
+
+  it("flags debt currencies that have no exchange rate", () => {
+    const foreignDebt = { ...debts[0], balance: 100, currency: "USD" };
+    const plan = calculateDebtPayoffPlan([foreignDebt], makeState().profile);
+    expect(plan.missingFxCurrencies).toEqual(["USD"]);
+    expect(plan.monthsToPayoff).toBe(0);
   });
 });
 
