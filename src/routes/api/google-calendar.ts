@@ -34,6 +34,18 @@ async function getAccessToken(headers: Headers, googleAccount: typeof account.$i
   return result.accessToken;
 }
 
+function eventTimestamp(value?: { dateTime?: string; date?: string }): number {
+  if (value?.dateTime) return Date.parse(value.dateTime);
+  if (value?.date) return Date.parse(`${value.date}T00:00:00.000Z`);
+  return Number.NaN;
+}
+
+function isValidEventRange(start?: { dateTime?: string; date?: string }, end?: { dateTime?: string; date?: string }): boolean {
+  const startTime = eventTimestamp(start);
+  const endTime = eventTimestamp(end);
+  return Number.isFinite(startTime) && Number.isFinite(endTime) && endTime > startTime;
+}
+
 function isSameOrigin(request: Request) {
   const origin = request.headers.get("origin");
   return Boolean(origin) && new URL(origin!).origin === new URL(request.url).origin;
@@ -88,7 +100,8 @@ export const Route = createFileRoute("/api/google-calendar")({
         if (!hasCalendarWriteScope(result.googleAccount)) return new Response("Grant Google Calendar event access in Settings.", { status: 403 });
         try {
           const body = await request.json() as { summary?: string; description?: string; start?: { dateTime?: string; date?: string; timeZone?: string }; end?: { dateTime?: string; date?: string; timeZone?: string } };
-          if (!body.summary?.trim() || !body.start || !body.end) return new Response("Event title, start and end are required.", { status: 400 });
+          if (!body.summary?.trim() || body.summary.length > 500 || !body.start || !body.end) return new Response("Event title, start and end are required (title max 500 characters).", { status: 400 });
+          if (!isValidEventRange(body.start, body.end)) return new Response("Event end must be after its start.", { status: 400 });
           const token = await getAccessToken(request.headers, result.googleAccount);
           const event = await googleRequest("/calendars/primary/events", token, { method: "POST", body: JSON.stringify(body) });
           return Response.json({ event }, { status: 201 });
@@ -105,6 +118,9 @@ export const Route = createFileRoute("/api/google-calendar")({
         try {
           const body = await request.json() as { eventId?: string; summary?: string; description?: string; start?: { dateTime?: string; date?: string; timeZone?: string }; end?: { dateTime?: string; date?: string; timeZone?: string } };
           if (!body.eventId) return new Response("Event ID is required.", { status: 400 });
+          if (body.summary !== undefined && (!body.summary.trim() || body.summary.length > 500)) return new Response("Event title must be between 1 and 500 characters.", { status: 400 });
+          if (Boolean(body.start) !== Boolean(body.end)) return new Response("Both start and end are required when rescheduling.", { status: 400 });
+          if (body.start && body.end && !isValidEventRange(body.start, body.end)) return new Response("Event end must be after its start.", { status: 400 });
           const { eventId, ...patch } = body;
           const token = await getAccessToken(request.headers, result.googleAccount);
           const event = await googleRequest(`/calendars/primary/events/${encodeURIComponent(eventId)}`, token, { method: "PATCH", body: JSON.stringify(patch) });
