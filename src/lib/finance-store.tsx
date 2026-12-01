@@ -400,9 +400,31 @@ function mergePersonalOSState(local: PersonalOSData, cloud: PersonalOSData): Per
   };
 }
 
+export function mergeByUpdatedAt<T extends { id: string; updatedAt?: string }>(local: T[], cloud: T[]): T[] {
+  const merged = new Map<string, T>();
+  for (const item of cloud) merged.set(item.id, item);
+  for (const item of local) {
+    const existing = merged.get(item.id);
+    const localTime = Date.parse(item.updatedAt ?? "") || 0;
+    const cloudTime = Date.parse(existing?.updatedAt ?? "") || 0;
+    if (!existing || localTime >= cloudTime) merged.set(item.id, item);
+  }
+  return Array.from(merged.values());
+}
+
+function mergeProfile(local: Profile, cloud: Profile): Profile {
+  if (local.currency !== cloud.currency) return local;
+  const localFx = local.exchangeRates;
+  const cloudFx = cloud.exchangeRates;
+  if (cloudFx?.baseCurrency !== local.currency) return local;
+  const localTime = Date.parse(localFx?.updatedAt ?? "") || 0;
+  const cloudTime = Date.parse(cloudFx.updatedAt ?? "") || 0;
+  return cloudTime > localTime ? { ...local, exchangeRates: cloudFx } : local;
+}
+
 export function mergeStates(local: FinanceState, cloud: FinanceState): FinanceState {
   return {
-    profile: local.profile,
+    profile: mergeProfile(local.profile, cloud.profile),
     accounts: mergeById(local.accounts, cloud.accounts),
     transactions: mergeById(local.transactions, cloud.transactions),
     goals: mergeById(local.goals, cloud.goals),
@@ -414,7 +436,7 @@ export function mergeStates(local: FinanceState, cloud: FinanceState): FinanceSt
     inbox: mergeById(local.inbox, cloud.inbox),
     decisions: mergeById(local.decisions, cloud.decisions),
     allocations: mergeById(local.allocations ?? [], cloud.allocations ?? []),
-    debts: mergeById(local.debts ?? [], cloud.debts ?? []),
+    debts: mergeByUpdatedAt(local.debts ?? [], cloud.debts ?? []),
     personalOS: mergePersonalOSState(
       local.personalOS ?? createDefaultPersonalOS(),
       cloud.personalOS ?? createDefaultPersonalOS(),
