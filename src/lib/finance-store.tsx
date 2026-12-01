@@ -61,6 +61,7 @@ interface Ctx {
   state: FinanceState;
   hydrated: boolean;
   setPersonalOS: (update: PersonalOSData | ((current: PersonalOSData) => PersonalOSData)) => void;
+  setGoals: (update: Goal[] | ((current: Goal[]) => Goal[])) => void;
   setProfile: (p: Partial<Profile>) => void;
   addAccount: (a: Omit<Account, "id">) => void;
   /** Creates an account and, if openingBalance is nonzero, posts a real opening-balance transaction for it instead of silently setting a number. */
@@ -406,6 +407,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
               ? update(s.personalOS ?? createDefaultPersonalOS())
               : { ...(s.personalOS ?? createDefaultPersonalOS()), ...update },
         })),
+      setGoals: (update) =>
+        setState((s) => ({
+          ...s,
+          goals: typeof update === "function" ? update(s.goals) : update,
+        })),
       setProfile: (p) => setState((s) => ({ ...s, profile: { ...s.profile, ...p } })),
       addAccount: (a) =>
         setState((s) => ({ ...s, accounts: [...s.accounts, { ...a, id: uid() }] })),
@@ -523,7 +529,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       addGoal: (g) =>
         setState((s) => ({
           ...s,
-          goals: [...s.goals, { ...g, id: uid(), createdAt: new Date().toISOString() }],
+          goals: [
+            ...s.goals,
+            { ...g, kind: g.kind ?? "financial", id: uid(), createdAt: new Date().toISOString() },
+          ],
         })),
       updateGoal: (id, patch) =>
         setState((s) => ({
