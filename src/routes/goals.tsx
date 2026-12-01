@@ -4,10 +4,10 @@ import { AppShell } from "@/components/AppShell";
 import { SectionHeader } from "@/components/finance-cards";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { useFinance } from "@/lib/finance-store";
-import { formatMoney } from "@/lib/finance-utils";
+import { convertToBase, formatMoney } from "@/lib/finance-utils";
 import { accountAllocationView, goalFunding, validateAllocation } from "@/lib/allocations";
 import { isFinancialGoal } from "@/lib/finance-types";
-import type { Account, Allocation, Goal } from "@/lib/finance-types";
+import type { Account, Allocation, Goal, Profile } from "@/lib/finance-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -125,14 +125,13 @@ function Goals() {
                     goal={g}
                     accounts={state.accounts}
                     allocations={state.allocations}
-                    currency={currency}
                     onSet={(accountId, amount) => setAllocation(g.id, accountId, amount)}
                   />
 
                   <AddContribution
                     accounts={state.accounts}
+                    profile={state.profile}
                     onAdd={(accountId, amount) => contributeToGoal(g.id, accountId, amount)}
-                    currency={currency}
                   />
                 </div>
               );
@@ -146,15 +145,17 @@ function Goals() {
 
 function AddContribution({
   accounts,
+  profile,
   onAdd,
-  currency,
 }: {
   accounts: Account[];
+  profile: Profile;
   onAdd: (accountId: string, amount: number) => void;
-  currency: string;
 }) {
   const [v, setV] = useState("");
   const [accountId, setAccountId] = useState(accounts[0]?.id || "");
+  const selectedAccount = accounts.find((account) => account.id === accountId);
+  const canConvert = selectedAccount ? convertToBase(1, selectedAccount.currency, profile) !== null : false;
 
   if (accounts.length === 0) {
     return (
@@ -175,12 +176,12 @@ function AddContribution({
     <div className="mt-4 space-y-2">
       <div className="flex gap-2">
         <Input
-          placeholder={`Amount (${currency})`}
+          placeholder={`Amount (${selectedAccount?.currency ?? profile.currency})`}
           inputMode="numeric"
           value={v}
           onChange={(e) => setV(e.target.value)}
         />
-        <Button onClick={submit} className="bg-sage text-sage-foreground hover:bg-sage/90 shrink-0">
+        <Button onClick={submit} disabled={!canConvert} className="bg-sage text-sage-foreground hover:bg-sage/90 shrink-0">
           Add
         </Button>
       </div>
@@ -197,8 +198,9 @@ function AddContribution({
         </SelectContent>
       </Select>
       <p className="text-[11px] text-muted-foreground">
-        This moves real money. It posts a transaction and reduces the account's balance.
+        This moves real money from the selected account. The goal is updated in {profile.currency}.
       </p>
+      {!canConvert && selectedAccount && <p className="text-xs text-coral">Add an exchange rate for {selectedAccount.currency} on the Money page before contributing from this account.</p>}
     </div>
   );
 }
@@ -398,13 +400,11 @@ function GoalAllocations({
   goal,
   accounts,
   allocations,
-  currency,
   onSet,
 }: {
   goal: Goal;
   accounts: Account[];
   allocations: Allocation[];
-  currency: string;
   onSet: (accountId: string, amount: number) => void;
 }) {
   const mine = allocations.filter((a) => a.goalId === goal.id);
@@ -444,7 +444,7 @@ function GoalAllocations({
               <li key={al.id} className="flex items-center justify-between text-sm">
                 <span className="truncate">{acct?.name ?? "Unknown account"}</span>
                 <span className="flex items-center gap-2">
-                  <span className="num font-medium">{formatMoney(al.amount, currency)}</span>
+                  <span className="num font-medium">{formatMoney(al.amount, acct?.currency ?? "KSh")}</span>
                   <button
                     onClick={() => onSet(al.accountId, 0)}
                     className="rounded p-1 text-muted-foreground hover:bg-accent"
@@ -471,7 +471,7 @@ function GoalAllocations({
                   const view = accountAllocationView(a, allocations);
                   return (
                     <SelectItem key={a.id} value={a.id}>
-                      {a.name} · {formatMoney(view.available, currency)} free
+                      {a.name} · {formatMoney(view.available, a.currency)} free
                     </SelectItem>
                   );
                 })}
@@ -496,8 +496,8 @@ function GoalAllocations({
           {selected && parsed > 0 && check && !check.ok && (
             <p className="flex items-center gap-1.5 text-xs text-coral">
               <AlertTriangle className="h-3.5 w-3.5" />
-              Over-allocated by {formatMoney(check.overBy, currency)} because {selected.name} has{" "}
-              {formatMoney(Math.max(0, check.max), currency)} available.
+              Over-allocated by {formatMoney(check.overBy, selected.currency)} because {selected.name} has{" "}
+              {formatMoney(Math.max(0, check.max), selected.currency)} available.
             </p>
           )}
         </div>
