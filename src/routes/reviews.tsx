@@ -5,6 +5,8 @@ import { SectionHeader, SectionTitle } from "@/components/finance-cards";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { useFinance } from "@/lib/finance-store";
 import { computeWeekSummary, formatMoney } from "@/lib/finance-utils";
+import { computeExecutionWeekSummary, getDateKey } from "@/lib/execution";
+import { usePersonalOS } from "@/lib/personal-os-store";
 import type { Decision, DecisionOutcome } from "@/lib/finance-types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -42,10 +44,13 @@ const outcomeMeta: Record<DecisionOutcome, { label: string; className: string }>
 
 function Reviews() {
   const { state, addReview, addDecision, recordDecisionOutcome, removeDecision } = useFinance();
+  const { data: personalData, loaded: personalLoaded } = usePersonalOS();
   const [form, setForm] = useState({ wentWell: "", challenged: "", learned: "", focus: "" });
   const currency = state.profile.currency;
   const thisWeekStart = mondayOf();
   const thisWeek = computeWeekSummary(state, thisWeekStart);
+  const timezone = personalData.calendar.timezone || "Africa/Nairobi";
+  const executionThisWeek = computeExecutionWeekSummary(personalData, state.goals, getDateKey(thisWeekStart, timezone), timezone);
 
   const dueDecisions = state.decisions.filter(
     (d) => !d.outcome && new Date(d.followUpDate) <= new Date(),
