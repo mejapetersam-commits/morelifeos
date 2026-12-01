@@ -66,7 +66,7 @@ function Home() {
         ? "Ended"
         : data.challenge.active
         ? "Active"
-        : data.challenge.pausedAt || data.challenge.checkIns.length
+        : data.challenge.checkIns.length
           ? "Paused"
           : data.challenge.commitments.length
             ? "Ready"
