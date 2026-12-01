@@ -58,9 +58,11 @@ function Home() {
       ? "Failed"
       : data.challenge.active
         ? "Active"
-        : data.challenge.commitments.length
-          ? "Ready"
-          : "Not started";
+        : data.challenge.checkIns.length
+          ? "Paused"
+          : data.challenge.commitments.length
+            ? "Ready"
+            : "Not started";
   const tasksToShow = [...overdueTasks, ...dueTasks].slice(0, 5);
 
   return (
