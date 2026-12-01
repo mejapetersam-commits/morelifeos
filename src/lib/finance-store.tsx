@@ -355,6 +355,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<FinanceState>(defaultState);
   const [hydratedForKey, setHydratedForKey] = useState<string | null>(null);
   const [legacyBackupAvailable, setLegacyBackupAvailable] = useState(false);
+  const [pendingBackupImport, setPendingBackupImport] = useState(false);
   const [syncStatus, setSyncStatus] = useState<Ctx["syncStatus"]>("local");
   const { data: session, isPending: sessionPending } = useSession();
   const userId = session?.user?.id;
@@ -403,6 +404,20 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       // stays in memory for this session even though it won't persist.
     }
   }, [state, hydrated, storageKey]);
+
+  useEffect(() => {
+    if (!hydrated || !pendingBackupImport) return;
+    try {
+      // The scoped copy is written before the old backup is marked as imported.
+      localStorage.setItem(storageKey, JSON.stringify(state));
+      localStorage.setItem(importedBackupKey, "true");
+      setPendingBackupImport(false);
+    } catch {
+      setLegacyBackupAvailable(true);
+      setSyncStatus("error");
+      setPendingBackupImport(false);
+    }
+  }, [state, hydrated, pendingBackupImport, storageKey, importedBackupKey]);
 
   // On login: pull the cloud copy if one exists, otherwise treat the
   // current (local) state as the first cloud save. Runs once per session.
@@ -539,7 +554,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
               },
             };
           });
-          localStorage.setItem(importedBackupKey, "true");
+          setPendingBackupImport(true);
           setLegacyBackupAvailable(false);
         } catch {
           setSyncStatus("error");
