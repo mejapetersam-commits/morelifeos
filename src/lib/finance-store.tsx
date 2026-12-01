@@ -725,7 +725,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       postAccountGrowth: (accountId, amount) =>
         setState((s) => {
           if (amount <= 0) return s;
-          const tx: Transaction = {
+          const rawTx: Transaction = {
             id: uid(),
             type: "income",
             amount,
@@ -734,6 +734,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             date: new Date().toISOString(),
             description: "Interest/growth accrued",
           };
+          const tx = prepareTransaction(s, rawTx) ?? rawTx;
           return {
             ...s,
             accounts: applyTxToAccounts(s.accounts, tx).map((a) =>
@@ -809,8 +810,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setState((s) => {
           if (amount <= 0) return s;
           const goal = s.goals.find((g) => g.id === goalId);
-          if (!goal) return s;
-          const tx: Transaction = {
+          const account = s.accounts.find((item) => item.id === accountId);
+          if (!goal || !account) return s;
+          const baseAmount = convertToBase(amount, account.currency, s.profile);
+          if (baseAmount === null) return s;
+          const rawTx: Transaction = {
             id: uid(),
             type: "expense",
             amount,
@@ -819,11 +823,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             date: new Date().toISOString(),
             description: `Contribution to ${goal.name}`,
           };
+          const tx = prepareTransaction(s, rawTx) ?? rawTx;
           return {
             ...s,
             accounts: applyTxToAccounts(s.accounts, tx),
             transactions: [tx, ...s.transactions],
-            goals: s.goals.map((g) => (g.id === goalId ? { ...g, saved: g.saved + amount } : g)),
+            goals: s.goals.map((g) => (g.id === goalId ? { ...g, saved: g.saved + baseAmount } : g)),
           };
         }),
       addReview: (r) =>
@@ -870,15 +875,20 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setState((s) => {
           const opp = s.opportunities.find((o) => o.id === id);
           if (!opp) return s;
-          const tx: Transaction = {
+          const account = s.accounts.find((item) => item.id === accountId);
+          if (!account) return s;
+          const localAmount = convertFromBase(opp.amount, account.currency, s.profile);
+          if (localAmount === null) return s;
+          const rawTx: Transaction = {
             id: uid(),
             type: "income",
-            amount: opp.amount,
+            amount: localAmount,
             category: "Business",
             accountId,
             date: new Date().toISOString(),
             description: `Payment from ${opp.client}`,
           };
+          const tx = prepareTransaction(s, rawTx) ?? rawTx;
           return {
             ...s,
             accounts: applyTxToAccounts(s.accounts, tx),
