@@ -4,7 +4,7 @@ import { AppShell } from "@/components/AppShell";
 import { SectionHeader } from "@/components/finance-cards";
 import { usePersonalOS, makeId, type PlanTask, type Routine, type PersonalOSData } from "@/lib/personal-os-store";
 import { useFinance } from "@/lib/finance-store";
-import { calculateChallengeStats, calculateRoutineStreak, getDateKey } from "@/lib/execution";
+import { calculateChallengeStats, calculateRoutineStreak, getDateKey, isRoutineDueOnDate } from "@/lib/execution";
 import { CalendarDays, CheckSquare, Repeat2, Timer, ShieldCheck, Plus, Trash2, RefreshCw, Pencil, X, Check } from "lucide-react";
 import { toast } from "sonner";
 
@@ -189,6 +189,8 @@ function Plan() {
   const dueToday = data.tasks.filter((task) => task.dueDate === today);
   const completedToday = dueToday.filter((task) => task.done).length;
   const overdue = data.tasks.filter((task) => !task.done && task.dueDate && task.dueDate < today).length;
+  const dueRoutines = data.routines.filter((routine) => routine.active !== false && isRoutineDueOnDate(routine, today, data.routineCheckIns));
+  const completedRoutinesToday = dueRoutines.filter((routine) => data.routineCheckIns.some((item) => item.routineId === routine.id && item.date === today && item.status === "completed")).length;
   const challengeStats = calculateChallengeStats(data.challenge, today);
   const selectedDateRecord = data.challenge.checkIns.find((item) => item.date === checkInDate);
 
@@ -358,7 +360,7 @@ function Plan() {
         <div className="rounded-2xl border border-border bg-surface-elevated p-4">
           <div className="text-xs text-muted-foreground">Routine check-ins</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums">
-            {data.routineCheckIns.filter((item) => item.date === today && item.status === "completed").length}/{data.routines.filter((routine) => routine.active !== false).length}
+            {completedRoutinesToday}/{dueRoutines.length}
           </div>
           <div className="mt-1 text-[11px] text-muted-foreground">Completed today</div>
         </div>
@@ -417,7 +419,7 @@ function Plan() {
           <div className="mt-3 space-y-2">
             {data.routines.map((routine) => {
               const checked = data.routineCheckIns.some((item) => item.routineId === routine.id && item.date === today && item.status === "completed");
-              const streak = calculateRoutineStreak(data.routineCheckIns, routine.id, today);
+              const streak = calculateRoutineStreak(data.routineCheckIns, routine, today);
               return (
                 <article key={routine.id} className="rounded-xl border border-border/70 bg-background p-3">
                   <div className="flex items-center gap-2">
