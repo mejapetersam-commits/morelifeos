@@ -1,3 +1,5 @@
+import type { PersonalOSData } from "./personal-os-types";
+
 export type AccountType = "bank" | "mobile" | "cash" | "investment";
 
 export type InstitutionType = "bank" | "mmf" | "sacco" | "broker" | "crypto" | "bond" | "other";
@@ -205,4 +207,6 @@ export interface FinanceState {
   inbox: InboxItem[];
   decisions: Decision[];
   allocations: Allocation[];
+  /** Planning and growth data shares the authenticated finance sync document. */
+  personalOS?: PersonalOSData;
 }
