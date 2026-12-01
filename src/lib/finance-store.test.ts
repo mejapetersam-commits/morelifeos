@@ -122,6 +122,26 @@ describe("mergeStates — regression test for the goals-not-saving bug", () => {
     expect(mergeByUpdatedAt(local, cloud)[0].balance).toBe(3_500);
   });
 
+  it("merges goal progress history and keeps the latest goal state", () => {
+    const local = makeState({
+      goals: [{
+        id: "career", name: "Career goal", target: 0, saved: 0, deadline: "", createdAt: "",
+        kind: "personal", progress: 20, updatedAt: "2026-12-01T10:00:00.000Z",
+        progressHistory: [{ date: "2026-12-01", progress: 20, updatedAt: "2026-12-01T10:00:00.000Z" }],
+      }],
+    });
+    const cloud = makeState({
+      goals: [{
+        id: "career", name: "Career goal", target: 0, saved: 0, deadline: "", createdAt: "",
+        kind: "personal", progress: 35, updatedAt: "2026-12-02T10:00:00.000Z",
+        progressHistory: [{ date: "2026-12-02", progress: 35, updatedAt: "2026-12-02T10:00:00.000Z" }],
+      }],
+    });
+    const merged = mergeStates(local, cloud).goals[0];
+    expect(merged.progress).toBe(35);
+    expect(merged.progressHistory?.map((entry) => entry.progress)).toEqual([20, 35]);
+  });
+
   it("keeps the most recently updated exchange-rate set across devices", () => {
     const local = makeState({
       profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 129 }, updatedAt: "2026-12-01T10:00:00.000Z" } },
