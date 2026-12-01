@@ -455,7 +455,7 @@ function Plan() {
             <input aria-label="New routine title" className="min-w-0 rounded-xl border border-input bg-background px-3 py-2 text-sm" placeholder="e.g. Morning walk" value={routineTitle} onChange={(e) => setRoutineTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addRoutine()} />
             <select aria-label="New routine cadence" className="rounded-xl border border-input bg-background px-2 py-2 text-xs" value={routineCadence} onChange={(e) => setRoutineCadence(e.target.value)}><option>Daily</option><option>Weekdays</option><option>Weekly</option><option>Custom</option></select>
             <input aria-label="New routine time" type="time" className="min-w-0 rounded-xl border border-input bg-background px-2 py-2 text-xs" value={routineTime} onChange={(e) => setRoutineTime(e.target.value)} />
-            <button onClick={addRoutine} disabled={!routineTitle.trim()} className="rounded-xl bg-emerald px-3 text-white disabled:opacity-40"><Plus className="h-4 w-4" /></button>
+            <button onClick={addRoutine} disabled={!routineTitle.trim() || (routineCadence === "Custom" && routineDays.length === 0)} className="rounded-xl bg-emerald px-3 text-white disabled:opacity-40"><Plus className="h-4 w-4" /></button>
           </div>
           {routineCadence === "Custom" && (
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -487,6 +487,7 @@ function Plan() {
                       {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day, index) => (
                         <button key={day} type="button" onClick={() => update({ routines: data.routines.map((item) => item.id === routine.id ? { ...item, daysOfWeek: (item.daysOfWeek ?? []).includes(index) ? (item.daysOfWeek ?? []).filter((value) => value !== index) : [...(item.daysOfWeek ?? []), index] } : item) })} className={`rounded-lg px-2.5 py-1.5 text-[10px] font-semibold ${routine.daysOfWeek?.includes(index) ? "bg-emerald text-white" : "bg-accent text-muted-foreground"}`}>{day}</button>
                       ))}
+                      {(routine.daysOfWeek?.length ?? 0) === 0 && <span className="self-center text-[10px] text-coral">Choose at least one day.</span>}
                     </div>
                   )}
                 </article>
