@@ -482,7 +482,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       hydrated,
       legacyBackupAvailable: hydrated && legacyBackupAvailable,
       importLegacyBackup: () => {
-        if (!hydrated) return;
+        if (!hydrated || (userId && !cloudReady.current)) return;
         try {
           const financeRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
           const guestRaw = userId ? localStorage.getItem(GUEST_STORAGE_KEY) : null;
