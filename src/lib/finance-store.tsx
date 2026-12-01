@@ -29,6 +29,7 @@ import { createDefaultPersonalOS, mergeLegacyPersonalOS, type GrowthItem, type P
 
 const STORAGE_KEY = "financeos:v1";
 const LEGACY_STORAGE_KEY = STORAGE_KEY;
+const GUEST_STORAGE_KEY = `${STORAGE_KEY}:guest`;
 const LEGACY_PERSONAL_OS_KEY = "morelifeos:personal-os:v1";
 
 const defaultProfile: Profile = {
@@ -382,7 +383,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     try {
       setLegacyBackupAvailable(
         (Boolean(localStorage.getItem(LEGACY_STORAGE_KEY)) ||
-          Boolean(localStorage.getItem(LEGACY_PERSONAL_OS_KEY))) &&
+          Boolean(localStorage.getItem(LEGACY_PERSONAL_OS_KEY)) ||
+          Boolean(userId && localStorage.getItem(GUEST_STORAGE_KEY))) &&
         !localStorage.getItem(dismissedBackupKey),
       );
     } catch {
@@ -483,8 +485,13 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         if (!hydrated) return;
         try {
           const financeRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+          const guestRaw = userId ? localStorage.getItem(GUEST_STORAGE_KEY) : null;
           const personalRaw = localStorage.getItem(LEGACY_PERSONAL_OS_KEY);
-          const backup = financeRaw ? normalizeFinanceState(JSON.parse(financeRaw)) : null;
+          const financeBackup = financeRaw ? normalizeFinanceState(JSON.parse(financeRaw)) : null;
+          const guestBackup = guestRaw ? normalizeFinanceState(JSON.parse(guestRaw)) : null;
+          const backup = guestBackup && financeBackup
+            ? mergeStates(guestBackup, financeBackup)
+            : guestBackup ?? financeBackup;
           const legacyPersonal = personalRaw
             ? (JSON.parse(personalRaw) as Partial<PersonalOSData>)
             : null;
