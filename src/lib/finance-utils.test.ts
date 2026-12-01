@@ -288,7 +288,7 @@ describe("calculateDebtPayoffPlan", () => {
     const foreignDebt = { ...debts[0], balance: 100, currency: "USD" };
     const plan = calculateDebtPayoffPlan([foreignDebt], makeState().profile);
     expect(plan.missingFxCurrencies).toEqual(["USD"]);
-    expect(plan.monthsToPayoff).toBe(0);
+    expect(plan.monthsToPayoff).toBeNull();
   });
 });
 
