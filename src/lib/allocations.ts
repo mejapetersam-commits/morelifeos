@@ -1,3 +1,4 @@
+import { isFinancialGoal } from "./finance-types";
 import type { Account, Allocation, FinanceState, Goal } from "./finance-types";
 
 /**
@@ -123,7 +124,7 @@ export function validateAllocation(
 export function pruneAllocations(state: FinanceState): FinanceState {
   const allocations = state.allocations ?? [];
   const accountIds = new Set(state.accounts.map((a) => a.id));
-  const goalIds = new Set(state.goals.map((g) => g.id));
+  const goalIds = new Set(state.goals.filter(isFinancialGoal).map((g) => g.id));
 
   const byPair = new Map<string, Allocation>();
   for (const a of allocations) {
