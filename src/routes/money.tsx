@@ -775,16 +775,19 @@ function EditAccountDialog({
 function AddTxDialog({
   accounts,
   incomeSources,
+  profile,
   onAdd,
 }: {
-  accounts: { id: string; name: string; type: AccountType }[];
+  accounts: { id: string; name: string; type: AccountType; currency: string }[];
   incomeSources: { id: string; name: string }[];
+  profile: Profile;
   onAdd: (t: {
     type: TxType;
     amount: number;
     category: string;
     accountId: string;
     toAccountId?: string;
+    toAmount?: number;
     date: string;
     description?: string;
     sourceId?: string;
@@ -796,6 +799,7 @@ function AddTxDialog({
   const [category, setCategory] = useState("Food");
   const [accountId, setAccountId] = useState(accounts[0]?.id || "");
   const [toAccountId, setToAccountId] = useState(accounts[1]?.id || "");
+  const [toAmount, setToAmount] = useState("");
   const investmentAccounts = accounts.filter((a) => a.type === "investment");
   const [toInvestmentAccountId, setToInvestmentAccountId] = useState(
     investmentAccounts[0]?.id || "",
@@ -805,11 +809,21 @@ function AddTxDialog({
   const [sourceId, setSourceId] = useState<string>("none");
   const [sourceTouched, setSourceTouched] = useState(false);
 
+  const sourceAccount = accounts.find((account) => account.id === accountId);
+  const destinationId = type === "transfer" ? toAccountId : type === "investment" ? toInvestmentAccountId : undefined;
+  const destinationAccount = accounts.find((account) => account.id === destinationId);
+  const differentCurrencies = Boolean(sourceAccount && destinationAccount && sourceAccount.currency !== destinationAccount.currency);
+  const suggestedToAmount = differentCurrencies && Number(amount) > 0 && sourceAccount && destinationAccount
+    ? convertBetweenCurrencies(Number(amount), sourceAccount.currency, destinationAccount.currency, profile)
+    : null;
+  const needsManualToAmount = differentCurrencies && suggestedToAmount === null && !(Number(toAmount) > 0);
+
   const disabled =
     !accountId ||
     !amount ||
     Number(amount) <= 0 ||
-    (type === "investment" && !toInvestmentAccountId);
+    (type === "investment" && !toInvestmentAccountId) ||
+    needsManualToAmount;
 
   const submit = () => {
     if (disabled) return;
@@ -818,13 +832,14 @@ function AddTxDialog({
       amount: Number(amount),
       category: type === "income" ? "Income" : type === "investment" ? "Investment" : category,
       accountId,
-      toAccountId:
-        type === "transfer" ? toAccountId : type === "investment" ? toInvestmentAccountId : undefined,
+      toAccountId: destinationId,
+      toAmount: differentCurrencies ? (Number(toAmount) > 0 ? Number(toAmount) : suggestedToAmount ?? undefined) : undefined,
       date: new Date(date).toISOString(),
       description: description.trim() || undefined,
       sourceId: type === "income" && sourceId !== "none" ? sourceId : undefined,
     });
     setAmount("");
+    setToAmount("");
     setDescription("");
     setSourceId("none");
     setSourceTouched(false);
@@ -882,7 +897,7 @@ function AddTxDialog({
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label htmlFor="tx-amount">Amount</Label>
+              <Label htmlFor="tx-amount">Amount ({sourceAccount?.currency ?? profile.currency})</Label>
               <Input
                 id="tx-amount"
                 inputMode="numeric"
@@ -908,6 +923,7 @@ function AddTxDialog({
               value={accountId}
               onValueChange={(v) => {
                 setAccountId(v);
+                setToAmount("");
                 if (type === "income") autoMatchSource(v);
               }}
             >
@@ -956,7 +972,7 @@ function AddTxDialog({
           {type === "transfer" && (
             <div className="space-y-1.5">
               <Label htmlFor="tx-to-account">To account</Label>
-              <Select value={toAccountId} onValueChange={setToAccountId}>
+              <Select value={toAccountId} onValueChange={(value) => { setToAccountId(value); setToAmount(""); }}>
                 <SelectTrigger id="tx-to-account">
                   <SelectValue />
                 </SelectTrigger>
@@ -976,7 +992,7 @@ function AddTxDialog({
             <div className="space-y-1.5">
               <Label htmlFor="tx-to-investment">To investment account</Label>
               {investmentAccounts.length > 0 ? (
-                <Select value={toInvestmentAccountId} onValueChange={setToInvestmentAccountId}>
+                <Select value={toInvestmentAccountId} onValueChange={(value) => { setToInvestmentAccountId(value); setToAmount(""); }}>
                   <SelectTrigger id="tx-to-investment">
                     <SelectValue />
                   </SelectTrigger>
@@ -998,7 +1014,13 @@ function AddTxDialog({
               )}
             </div>
           )}
-          {type !== "income" && type !== "transfer" && type !== "investment" && (
+          {differentCurrencies && destinationAccount && (
+            <div className="space-y-1.5">
+              <Label htmlFor="tx-to-amount">Amount received ({destinationAccount.currency})</Label>
+              <Input id="tx-to-amount" type="number" min="0.01" step="any" value={toAmount} onChange={(event) => setToAmount(event.target.value)} placeholder={suggestedToAmount === null ? "Enter received amount" : suggestedToAmount.toFixed(2)} />
+              <p className="text-xs text-muted-foreground">{suggestedToAmount === null ? "No saved rate is available. Enter the actual amount received to record this transfer." : "Suggested using your saved rate. Adjust to the actual amount received if the provider used a different rate."}</p>
+            </div>
+          )}          {type !== "income" && type !== "transfer" && type !== "investment" && (
             <div className="space-y-1.5">
               <Label htmlFor="tx-category">Category</Label>
               <Select value={category} onValueChange={setCategory}>
