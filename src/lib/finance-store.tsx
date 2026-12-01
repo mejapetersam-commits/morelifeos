@@ -27,7 +27,7 @@ import type {
 import { pruneAllocations, validateAllocation } from "./allocations";
 import { convertBetweenCurrencies, convertFromBase, convertToBase, exchangeRateToBase } from "./finance-utils";
 import { useSession } from "./auth-client";
-import { createDefaultPersonalOS, mergeLegacyPersonalOS, type GrowthItem, type PersonalOSData } from "./personal-os-types";
+import { createDefaultPersonalOS, mergeLegacyPersonalOS, type GrowthItem, type PersonalOSData, type PlanTask } from "./personal-os-types";
 
 const STORAGE_KEY = "financeos:v1";
 const LEGACY_STORAGE_KEY = STORAGE_KEY;
@@ -183,6 +183,9 @@ interface Ctx {
   updateInboxItem: (id: string, patch: Partial<InboxItem>) => void;
   archiveInboxItem: (id: string) => void;
   removeInboxItem: (id: string) => void;
+  convertInboxItemToTask: (id: string, task: Omit<PlanTask, "id">) => void;
+  convertInboxItemToGoal: (id: string, goal: Omit<Goal, "id" | "createdAt">) => void;
+  convertInboxItemToExpense: (id: string, transaction: Omit<Transaction, "id">) => void;
   addDecision: (d: Omit<Decision, "id" | "createdAt">) => void;
   recordDecisionOutcome: (id: string, outcome: DecisionOutcome, note?: string) => void;
   removeDecision: (id: string) => void;
@@ -1038,6 +1041,47 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         })),
       removeInboxItem: (id) =>
         setState((s) => ({ ...s, inbox: s.inbox.filter((i) => i.id !== id) })),
+      convertInboxItemToTask: (id, task) =>
+        setState((s) => {
+          const item = s.inbox.find((entry) => entry.id === id && entry.status === "new");
+          if (!item) return s;
+          const now = new Date().toISOString();
+          const taskId = uid();
+          const personalOS = s.personalOS ?? createDefaultPersonalOS();
+          return {
+            ...s,
+            personalOS: { ...personalOS, tasks: [...personalOS.tasks, { ...task, id: taskId, createdAt: now }], updatedAt: now },
+            inbox: s.inbox.map((entry) => entry.id === id ? { ...entry, status: "archived", archivedAt: now, convertedAt: now, convertedTo: { type: "task", id: taskId } } : entry),
+          };
+        }),
+      convertInboxItemToGoal: (id, goal) =>
+        setState((s) => {
+          const item = s.inbox.find((entry) => entry.id === id && entry.status === "new");
+          if (!item) return s;
+          const now = new Date().toISOString();
+          const goalId = uid();
+          const kind = goal.kind ?? "personal";
+          const initialProgress = kind === "financial" ? (goal.target > 0 ? Math.round((goal.saved / goal.target) * 100) : 0) : (goal.progress ?? 0);
+          return {
+            ...s,
+            goals: [...s.goals, { ...goal, kind, id: goalId, createdAt: now, updatedAt: now, progressHistory: goal.progressHistory ?? [{ date: now.slice(0, 10), progress: Math.max(0, Math.min(100, initialProgress)), updatedAt: now }] }],
+            inbox: s.inbox.map((entry) => entry.id === id ? { ...entry, status: "archived", archivedAt: now, convertedAt: now, convertedTo: { type: "goal", id: goalId } } : entry),
+          };
+        }),
+      convertInboxItemToExpense: (id, transaction) =>
+        setState((s) => {
+          const item = s.inbox.find((entry) => entry.id === id && entry.status === "new");
+          if (!item) return s;
+          const tx = prepareTransaction(s, { ...transaction, id: uid() });
+          if (!tx || tx.type !== "expense") return s;
+          const now = new Date().toISOString();
+          return {
+            ...s,
+            accounts: applyTxToAccounts(s.accounts, tx),
+            transactions: [tx, ...s.transactions],
+            inbox: s.inbox.map((entry) => entry.id === id ? { ...entry, status: "archived", archivedAt: now, convertedAt: now, convertedTo: { type: "transaction", id: tx.id } } : entry),
+          };
+        }),
       addDecision: (d) =>
         setState((s) => ({
           ...s,
