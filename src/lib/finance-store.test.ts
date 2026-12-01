@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyTxToAccounts, mergeById, mergeStates, prepareTransaction, reverseTransaction } from "./finance-store";
+import { applyTxToAccounts, mergeById, mergeByUpdatedAt, mergeStates, prepareTransaction, reverseTransaction } from "./finance-store";
 import type { Account, FinanceState, Goal, Transaction } from "./finance-types";
 import { createDefaultPersonalOS } from "./personal-os-types";
 
@@ -114,6 +114,22 @@ describe("mergeStates — regression test for the goals-not-saving bug", () => {
     const merged = mergeStates(localWithNewGoal, cloudSnapshot);
     expect(merged.goals).toHaveLength(2);
     expect(merged.goals.some((g) => g.id === "just-added")).toBe(true);
+  });
+
+  it("prefers the latest debt record when the same debt changes on two devices", () => {
+    const local = [{ id: "loan", name: "Loan", type: "loan" as const, balance: 4_000, currency: "KSh", annualInterestRate: 12, minimumPayment: 250, createdAt: "", updatedAt: "2026-12-01T10:00:00.000Z" }];
+    const cloud = [{ id: "loan", name: "Loan", type: "loan" as const, balance: 3_500, currency: "KSh", annualInterestRate: 12, minimumPayment: 250, createdAt: "", updatedAt: "2026-12-02T10:00:00.000Z" }];
+    expect(mergeByUpdatedAt(local, cloud)[0].balance).toBe(3_500);
+  });
+
+  it("keeps the most recently updated exchange-rate set across devices", () => {
+    const local = makeState({
+      profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 129 }, updatedAt: "2026-12-01T10:00:00.000Z" } },
+    });
+    const cloud = makeState({
+      profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 }, updatedAt: "2026-12-02T10:00:00.000Z" } },
+    });
+    expect(mergeStates(local, cloud).profile.exchangeRates?.rates.USD).toBe(130);
   });
 
   it("merges itemised debt records from both devices", () => {
