@@ -1399,6 +1399,10 @@ function AddBudgetDialog({
               </SelectContent>
             </Select>
           </div>
+          <div className="flex items-center justify-between rounded-lg border border-border p-3">
+            <div><Label htmlFor="budget-essential">Essential expense</Label><p className="text-xs text-muted-foreground">Include this budget in emergency-fund coverage.</p></div>
+            <Switch id="budget-essential" checked={essential} onCheckedChange={setEssential} />
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor="budget-limit">Monthly limit</Label>
             <Input
