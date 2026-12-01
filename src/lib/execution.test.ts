@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { calculateChallengeStats, calculateRoutineStreak, getDateKey, isRoutineDueOnDate } from "./execution";
+import { addDaysToDateKey, calculateChallengeStats, calculateRoutineStreak, getDateKey, isRoutineDueOnDate } from "./execution";
 
 describe("execution date and consistency calculations", () => {
+  it("shifts date-only task deadlines without timezone drift", () => {
+    expect(addDaysToDateKey("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDaysToDateKey("2027-01-01", -1)).toBe("2026-12-31");
+  });
+
   it("uses the configured timezone for the daily date key", () => {
     expect(getDateKey(new Date("2026-12-01T21:30:00.000Z"), "Africa/Nairobi")).toBe("2026-12-02");
   });
