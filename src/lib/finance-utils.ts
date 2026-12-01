@@ -1050,6 +1050,117 @@ export function computeSafeToSpend(
   return { liquidBalance, upcomingBills, goalReserve, safeToSpend, windowDays, missingFxCurrencies: Array.from(missingFx).sort() };
 }
 
+export interface EmergencyFundCoverage {
+  essentialMonthlySpend: number;
+  liquidCash: number;
+  monthsCovered: number | null;
+  targetMonths: number;
+  targetAmount: number;
+  shortfall: number;
+  missingFxCurrencies: string[];
+}
+
+/** Uses only budgets explicitly marked essential; it does not guess which spending is essential. */
+export function computeEmergencyFundCoverage(state: FinanceState, targetMonths = 3): EmergencyFundCoverage {
+  const essentialMonthlySpend = state.budgets.filter((budget) => budget.essential).reduce((sum, budget) => sum + budget.monthlyLimit, 0);
+  const metrics = computeMetrics(state);
+  const target = Math.max(1, targetMonths);
+  const targetAmount = essentialMonthlySpend * target;
+  return {
+    essentialMonthlySpend,
+    liquidCash: metrics.availableCash,
+    monthsCovered: essentialMonthlySpend > 0 ? metrics.availableCash / essentialMonthlySpend : null,
+    targetMonths: target,
+    targetAmount,
+    shortfall: essentialMonthlySpend > 0 ? Math.max(0, targetAmount - metrics.availableCash) : 0,
+    missingFxCurrencies: metrics.missingFxCurrencies,
+  };
+}
+
+export interface CashFlowForecastMonth {
+  month: string;
+  baselineIncome: number;
+  pipelineIncome: number;
+  projectedIncome: number;
+  projectedExpenses: number;
+  projectedNet: number;
+  closingCash: number;
+}
+
+export interface CashFlowForecast {
+  months: CashFlowForecastMonth[];
+  averageMonthlyIncome: number;
+  averageMonthlyExpenses: number;
+  historyMonths: number;
+  startingCash: number;
+  missingFxCurrencies: string[];
+}
+
+/**
+ * Projects cash using the average of up to three completed months of actual
+ * income/expenses, then adds probability-weighted pipeline income by expected date.
+ * Transfers and investment movements are excluded from operating cash flow.
+ */
+export function computeCashFlowForecast(state: FinanceState, horizon = 3, now = new Date()): CashFlowForecast {
+  const missingFx = new Set<string>(computeMetrics(state).missingFxCurrencies);
+  const history = Array.from({ length: 3 }, (_, index) => {
+    const start = new Date(now.getFullYear(), now.getMonth() - index - 1, 1);
+    const end = new Date(now.getFullYear(), now.getMonth() - index, 1);
+    let income = 0;
+    let expenses = 0;
+    let hasData = false;
+    for (const transaction of state.transactions) {
+      if (transaction.isOpeningBalance) continue;
+      const date = new Date(transaction.date);
+      if (date < start || date >= end) continue;
+      if (transaction.type !== "income" && transaction.type !== "expense") continue;
+      hasData = true;
+      const amount = transactionToBase(state, transaction);
+      if (amount === null) {
+        const account = state.accounts.find((item) => item.id === transaction.accountId);
+        if (account) missingFx.add(account.currency);
+        continue;
+      }
+      if (transaction.type === "income") income += amount;
+      else expenses += amount;
+    }
+    return { income, expenses, hasData };
+  });
+  const activeHistory = history.filter((month) => month.hasData);
+  const historyMonths = activeHistory.length;
+  const averageMonthlyIncome = historyMonths ? activeHistory.reduce((sum, month) => sum + month.income, 0) / historyMonths : 0;
+  const averageMonthlyExpenses = historyMonths ? activeHistory.reduce((sum, month) => sum + month.expenses, 0) / historyMonths : 0;
+  const startingCash = computeMetrics(state).availableCash;
+  let closingCash = startingCash;
+  const months: CashFlowForecastMonth[] = [];
+
+  for (let index = 1; index <= Math.max(1, Math.min(12, Math.floor(horizon))); index++) {
+    const start = new Date(now.getFullYear(), now.getMonth() + index, 1);
+    const end = new Date(now.getFullYear(), now.getMonth() + index + 1, 1);
+    const pipelineIncome = state.opportunities
+      .filter((opportunity) => ["idea", "quoted", "negotiating", "confirmed"].includes(opportunity.status))
+      .filter((opportunity) => {
+        const expected = new Date(opportunity.expectedDate);
+        return opportunity.expectedDate && !Number.isNaN(expected.getTime()) && expected >= start && expected < end;
+      })
+      .reduce((sum, opportunity) => sum + opportunity.amount * Math.max(0, Math.min(100, opportunity.probability)) / 100, 0);
+    const projectedIncome = averageMonthlyIncome + pipelineIncome;
+    const projectedExpenses = averageMonthlyExpenses;
+    const projectedNet = projectedIncome - projectedExpenses;
+    closingCash += projectedNet;
+    months.push({
+      month: start.toLocaleDateString("en", { month: "short", year: "numeric" }),
+      baselineIncome: averageMonthlyIncome,
+      pipelineIncome,
+      projectedIncome,
+      projectedExpenses,
+      projectedNet,
+      closingCash,
+    });
+  }
+
+  return { months, averageMonthlyIncome, averageMonthlyExpenses, historyMonths, startingCash, missingFxCurrencies: Array.from(missingFx).sort() };
+}
 // ─── Weekly review context ─────────────────────────────────────────────
 
 export interface WeekSummary {
