@@ -553,6 +553,7 @@ function Money() {
               debts={state.debts ?? []}
               profile={state.profile}
               legacyDebt={state.profile.debt}
+              onSetLegacyDebt={(amount) => setProfile({ debt: amount })}
               onAdd={addDebt}
               onUpdate={updateDebt}
               onRemove={removeDebt}
@@ -605,16 +606,19 @@ function FinancialPlanning({ state }: { state: FinanceState }) {
     </div>
   );
 }
-function DebtManagement({ debts, profile, legacyDebt, onAdd, onUpdate, onRemove }: {
+function DebtManagement({ debts, profile, legacyDebt, onSetLegacyDebt, onAdd, onUpdate, onRemove }: {
   debts: Debt[];
   profile: Profile;
   legacyDebt: number;
+  onSetLegacyDebt: (amount: number) => void;
   onAdd: (debt: Omit<Debt, "id" | "createdAt" | "updatedAt">) => void;
   onUpdate: (id: string, patch: Partial<Debt>) => void;
   onRemove: (id: string) => void;
 }) {
   const [extraPayment, setExtraPayment] = useState("0");
   const [strategy, setStrategy] = useState<"snowball" | "avalanche">("avalanche");
+  const [legacyInput, setLegacyInput] = useState(String(legacyDebt));
+  useEffect(() => setLegacyInput(String(legacyDebt)), [legacyDebt]);
   const plan = calculateDebtPayoffPlan(debts, profile, Number(extraPayment) || 0, strategy);
   const missingFx = new Set<string>(plan.missingFxCurrencies);
   const trackedDebt = debts.reduce((sum, debt) => {
@@ -637,6 +641,12 @@ function DebtManagement({ debts, profile, legacyDebt, onAdd, onUpdate, onRemove 
         <div className="rounded-xl bg-surface-elevated p-4"><p className="text-xs text-muted-foreground">Total liabilities</p><p className="mt-1 font-display text-xl font-semibold num">{formatMoney(totalDebt, profile.currency)}</p>{missingFx.size > 0 && <p className="mt-1 text-xs text-coral">Partial — missing {Array.from(missingFx).join(", ")}</p>}</div>
         <div className="rounded-xl bg-surface-elevated p-4"><p className="text-xs text-muted-foreground">Itemised debts</p><p className="mt-1 font-display text-xl font-semibold num">{debts.length}</p><p className="mt-1 text-xs text-muted-foreground">Tracked separately</p></div>
         <div className="rounded-xl bg-surface-elevated p-4"><p className="text-xs text-muted-foreground">Unitemised legacy debt</p><p className="mt-1 font-display text-xl font-semibold num">{formatMoney(legacyDebt, profile.currency)}</p><p className="mt-1 text-xs text-muted-foreground">Included in net worth, not payoff projections</p></div>
+      </div>
+      <div className="rounded-xl border border-border p-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0 flex-1"><Label htmlFor="legacy-debt">Unitemised legacy debt ({profile.currency})</Label><p className="mt-1 text-xs text-muted-foreground">Included in net worth but excluded from payoff projections. Reduce this total when you add the same liabilities as individual debts to avoid double-counting.</p></div>
+          <div className="flex items-center gap-2"><Input id="legacy-debt" className="w-36" type="number" min="0" value={legacyInput} onChange={(event) => setLegacyInput(event.target.value)} /><Button size="sm" variant="outline" disabled={!Number.isFinite(Number(legacyInput)) || Number(legacyInput) < 0 || Number(legacyInput) === legacyDebt} onClick={() => onSetLegacyDebt(Number(legacyInput))}>Update</Button></div>
+        </div>
       </div>
       {debts.length === 0 ? (
         <EmptyState text="No individual debts tracked yet. Add a loan, credit card, or SACCO balance to model repayments." />
