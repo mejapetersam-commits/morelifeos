@@ -519,9 +519,10 @@ function Plan() {
             {data.challenge.commitments.map((item) => <div key={item.id} className="flex items-center gap-2 rounded-xl bg-background px-3 py-2"><input className="min-w-0 flex-1 bg-transparent text-sm outline-none" value={item.title} disabled={definitionLocked} onChange={(e) => update({ challenge: { ...data.challenge, commitments: data.challenge.commitments.map((c) => c.id === item.id ? { ...c, title: e.target.value } : c) } })} /><button aria-label={`Delete commitment ${item.title}`} disabled={definitionLocked} onClick={() => update({ challenge: { ...data.challenge, commitments: data.challenge.commitments.filter((c) => c.id !== item.id) } })} className="text-muted-foreground hover:text-coral"><Trash2 className="h-4 w-4" /></button></div>)}
             {data.challenge.commitments.length === 0 && <p className="py-3 text-center text-xs text-muted-foreground">Add at least one commitment before activating the challenge.</p>}
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
             {[
               ["Completed", challengeStats.completedDays],
+              ["Partial", challengeStats.partialDays],
               ["Current streak", challengeStats.currentStreak],
               ["Best streak", challengeStats.longestStreak],
               ["Missed", challengeStats.missedDays],
