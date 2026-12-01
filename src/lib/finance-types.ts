@@ -43,6 +43,10 @@ export interface Transaction {
   category: Category | string;
   accountId: string;
   toAccountId?: string;
+  /** Amount credited to the destination account for cross-currency transfers. */
+  toAmount?: number;
+  /** FX rate snapshot: base-currency units per 1 unit of the source account currency. */
+  exchangeRateToBase?: number;
   date: string; // ISO
   description?: string;
   /** For income transactions only — which income source this came from. */
@@ -107,8 +111,30 @@ export interface Decision {
   createdAt: string;
 }
 
+export interface ExchangeRateSet {
+  /** Currency all rates are expressed in. Each rate is base-currency units per 1 unit of foreign currency. */
+  baseCurrency: string;
+  rates: Record<string, number>;
+  updatedAt?: string;
+}
+
+export interface Debt {
+  id: string;
+  name: string;
+  lender?: string;
+  type: "loan" | "credit_card" | "sacco" | "other";
+  balance: number;
+  currency: string;
+  annualInterestRate: number;
+  minimumPayment: number;
+  dueDay?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Profile {
   currency: string;
+  exchangeRates?: ExchangeRateSet;
   monthlyIncome: number;
   fixedExpenses: number;
   variableExpenses: number;
@@ -225,4 +251,6 @@ export interface FinanceState {
   allocations: Allocation[];
   /** Planning and growth data shares the authenticated finance sync document. */
   personalOS?: PersonalOSData;
+  /** Individual liabilities; profile.debt remains the legacy unitemised liability total. */
+  debts?: Debt[];
 }
