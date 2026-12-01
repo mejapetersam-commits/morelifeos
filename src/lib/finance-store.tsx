@@ -218,19 +218,24 @@ export function mergeById<T extends { id: string }>(local: T[], cloud: T[]): T[]
 }
 
 function mergePersonalOSState(local: PersonalOSData, cloud: PersonalOSData): PersonalOSData {
-  // An older device may have the new default object but no migrated data.
-  // In that case, cloud preferences win; once migration is marked complete,
-  // local edits made during an in-flight cloud pull take precedence.
-  const localIsCurrent = local.legacyMigrationVersion === 1;
+  const localUpdatedAt = local.updatedAt ? Date.parse(local.updatedAt) : 0;
+  const cloudUpdatedAt = cloud.updatedAt ? Date.parse(cloud.updatedAt) : 0;
+  // Prefer the most recently edited document. A one-time legacy import also
+  // wins against an older cloud document that predates PersonalOS persistence.
+  const localWins =
+    localUpdatedAt > cloudUpdatedAt ||
+    (cloudUpdatedAt === 0 && Boolean(local.legacyImportedAt));
   const preferLocal = <T extends { id: string }>(localItems: T[], cloudItems: T[]) =>
-    localIsCurrent ? mergeById(localItems, cloudItems) : mergeById(cloudItems, localItems);
+    localWins ? mergeById(localItems, cloudItems) : mergeById(cloudItems, localItems);
+  const latestTimestamp =
+    localUpdatedAt >= cloudUpdatedAt ? local.updatedAt : cloud.updatedAt;
 
   return {
-    ...(localIsCurrent ? { ...cloud, ...local } : { ...local, ...cloud }),
+    ...(localWins ? { ...cloud, ...local } : { ...local, ...cloud }),
     tasks: preferLocal(local.tasks ?? [], cloud.tasks ?? []),
     routines: preferLocal(local.routines ?? [], cloud.routines ?? []),
     challenge: {
-      ...(localIsCurrent
+      ...(localWins
         ? { ...cloud.challenge, ...local.challenge }
         : { ...local.challenge, ...cloud.challenge }),
       commitments: preferLocal(
@@ -238,18 +243,24 @@ function mergePersonalOSState(local: PersonalOSData, cloud: PersonalOSData): Per
         cloud.challenge?.commitments ?? [],
       ),
     },
-    calendar: localIsCurrent
+    calendar: localWins
       ? { ...cloud.calendar, ...local.calendar }
       : { ...local.calendar, ...cloud.calendar },
     growth: {
-      ...(localIsCurrent ? { ...cloud.growth, ...local.growth } : { ...local.growth, ...cloud.growth }),
+      ...(localWins ? { ...cloud.growth, ...local.growth } : { ...local.growth, ...cloud.growth }),
       goals: preferLocal(local.growth?.goals ?? [], cloud.growth?.goals ?? []),
       learning: preferLocal(local.growth?.learning ?? [], cloud.growth?.learning ?? []),
       skills: preferLocal(local.growth?.skills ?? [], cloud.growth?.skills ?? []),
       projects: preferLocal(local.growth?.projects ?? [], cloud.growth?.projects ?? []),
       milestones: preferLocal(local.growth?.milestones ?? [], cloud.growth?.milestones ?? []),
     },
-    ai: localIsCurrent ? { ...cloud.ai, ...local.ai } : { ...local.ai, ...cloud.ai },
+    ai: localWins ? { ...cloud.ai, ...local.ai } : { ...local.ai, ...cloud.ai },
+    legacyMigrationVersion: Math.max(
+      local.legacyMigrationVersion ?? 0,
+      cloud.legacyMigrationVersion ?? 0,
+    ) || undefined,
+    updatedAt: latestTimestamp,
+    legacyImportedAt: local.legacyImportedAt ?? cloud.legacyImportedAt,
   };
 }
 
