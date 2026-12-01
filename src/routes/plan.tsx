@@ -172,6 +172,7 @@ function Plan() {
   const [routineTitle, setRoutineTitle] = useState("");
   const [routineCadence, setRoutineCadence] = useState("Daily");
   const [routineTime, setRoutineTime] = useState("");
+  const [routineDays, setRoutineDays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [commitmentTitle, setCommitmentTitle] = useState("");
   const [checkInDate, setCheckInDate] = useState("");
   const [selectedCommitments, setSelectedCommitments] = useState<string[]>([]);
@@ -251,13 +252,14 @@ function Plan() {
   }
 
   function addRoutine() {
-    if (!routineTitle.trim()) return;
+    if (!routineTitle.trim() || (routineCadence === "Custom" && routineDays.length === 0)) return;
     const routine: Routine = {
       id: makeId(),
       title: routineTitle.trim(),
       cadence: routineCadence,
       time: routineTime,
       active: true,
+      daysOfWeek: routineCadence === "Custom" ? routineDays : undefined,
       createdAt: new Date().toISOString(),
     };
     update({ routines: [...data.routines, routine] });
@@ -429,6 +431,14 @@ function Plan() {
             <input aria-label="New routine time" type="time" className="min-w-0 rounded-xl border border-input bg-background px-2 py-2 text-xs" value={routineTime} onChange={(e) => setRoutineTime(e.target.value)} />
             <button onClick={addRoutine} disabled={!routineTitle.trim()} className="rounded-xl bg-emerald px-3 text-white disabled:opacity-40"><Plus className="h-4 w-4" /></button>
           </div>
+          {routineCadence === "Custom" && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day, index) => (
+                <button key={day} type="button" onClick={() => setRoutineDays((current) => current.includes(index) ? current.filter((value) => value !== index) : [...current, index])} className={`rounded-lg px-2.5 py-1.5 text-[10px] font-semibold ${routineDays.includes(index) ? "bg-emerald text-white" : "bg-accent text-muted-foreground"}`}>{day}</button>
+              ))}
+              {routineDays.length === 0 && <span className="self-center text-[10px] text-coral">Choose at least one day.</span>}
+            </div>
+          )}
           <div className="mt-3 space-y-2">
             {data.routines.map((routine) => {
               const checked = data.routineCheckIns.some((item) => item.routineId === routine.id && item.date === today && item.status === "completed");
@@ -442,10 +452,17 @@ function Plan() {
                     <button aria-label={`Delete routine ${routine.title}`} onClick={() => update({ routines: data.routines.filter((item) => item.id !== routine.id), routineCheckIns: data.routineCheckIns.filter((item) => item.routineId !== routine.id) })} className="text-muted-foreground hover:text-coral"><Trash2 className="h-4 w-4" /></button>
                   </div>
                   <div className="mt-2 grid grid-cols-[1fr_1fr_auto] gap-2">
-                    <select aria-label="Routine cadence" className="rounded-lg border border-input bg-surface px-2 py-2 text-xs" value={routine.cadence} onChange={(e) => update({ routines: data.routines.map((item) => item.id === routine.id ? { ...item, cadence: e.target.value } : item) })}><option>Daily</option><option>Weekdays</option><option>Weekly</option><option>Custom</option></select>
+                    <select aria-label="Routine cadence" className="rounded-lg border border-input bg-surface px-2 py-2 text-xs" value={routine.cadence} onChange={(e) => update({ routines: data.routines.map((item) => item.id === routine.id ? { ...item, cadence: e.target.value, daysOfWeek: e.target.value === "Custom" ? (item.daysOfWeek?.length ? item.daysOfWeek : [1, 2, 3, 4, 5]) : item.daysOfWeek } : item) })}><option>Daily</option><option>Weekdays</option><option>Weekly</option><option>Custom</option></select>
                     <input aria-label="Routine time" type="time" className="min-w-0 rounded-lg border border-input bg-surface px-2 py-2 text-xs" value={routine.time} onChange={(e) => update({ routines: data.routines.map((item) => item.id === routine.id ? { ...item, time: e.target.value } : item) })} />
                     <button onClick={() => update({ routines: data.routines.map((item) => item.id === routine.id ? { ...item, active: item.active === false } : item) })} className="rounded-lg border border-border px-2 py-2 text-[10px]">{routine.active === false ? "Paused" : "Active"}</button>
                   </div>
+                  {routine.cadence === "Custom" && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day, index) => (
+                        <button key={day} type="button" onClick={() => update({ routines: data.routines.map((item) => item.id === routine.id ? { ...item, daysOfWeek: (item.daysOfWeek ?? []).includes(index) ? (item.daysOfWeek ?? []).filter((value) => value !== index) : [...(item.daysOfWeek ?? []), index] } : item) })} className={`rounded-lg px-2.5 py-1.5 text-[10px] font-semibold ${routine.daysOfWeek?.includes(index) ? "bg-emerald text-white" : "bg-accent text-muted-foreground"}`}>{day}</button>
+                      ))}
+                    </div>
+                  )}
                 </article>
               );
             })}
