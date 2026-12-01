@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateChallengeStats, calculateRoutineStreak, getDateKey } from "./execution";
+import { calculateChallengeStats, calculateRoutineStreak, getDateKey, isRoutineDueOnDate } from "./execution";
 
 describe("execution date and consistency calculations", () => {
   it("uses the configured timezone for the daily date key", () => {
@@ -41,6 +41,22 @@ describe("execution date and consistency calculations", () => {
 
     expect(stats.currentStreak).toBe(2);
     expect(stats.missedDays).toBe(1);
+  });
+
+
+  it("does not mark weekday routines due on weekends", () => {
+    const routine = { id: "r2", title: "Walk", cadence: "Weekdays", time: "" };
+    expect(isRoutineDueOnDate(routine, "2026-12-05", [])).toBe(false);
+    expect(isRoutineDueOnDate(routine, "2026-12-04", [])).toBe(true);
+  });
+
+  it("tracks weekly routines by completed weeks rather than consecutive days", () => {
+    const routine = { id: "r3", title: "Weekly review", cadence: "Weekly", time: "" };
+    const checkIns = [
+      { id: "1", routineId: "r3", date: "2026-11-23", status: "completed" as const },
+    ];
+    expect(isRoutineDueOnDate(routine, "2026-12-03", checkIns)).toBe(true);
+    expect(calculateRoutineStreak(checkIns, routine, "2026-12-03")).toBe(1);
   });
 
   it("calculates a routine streak ending yesterday when today is still pending", () => {
