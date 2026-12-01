@@ -1,5 +1,6 @@
 import { isFinancialGoal } from "./finance-types";
-import type { Account, Allocation, FinanceState, Goal } from "./finance-types";
+import type { Account, Allocation, FinanceState, Goal, Profile } from "./finance-types";
+import { convertToBase } from "./finance-utils";
 
 /**
  * Allocation math. Money never leaves an account when it's allocated —
@@ -41,6 +42,8 @@ export interface GoalFundingLine {
   accountId: string;
   accountName: string;
   amount: number;
+  currency: string;
+  baseAmount: number;
 }
 
 export interface GoalFundingView {
@@ -53,29 +56,50 @@ export interface GoalFundingView {
   remaining: number;
   percent: number;
   lines: GoalFundingLine[];
+  missingFxCurrencies: string[];
 }
 
 export function goalFunding(
   goal: Goal,
   allocations: Allocation[],
   accounts: Account[],
+  profile?: Profile,
 ): GoalFundingView {
+  const missingFx = new Set<string>();
   const lines = allocations
-    .filter((a) => a.goalId === goal.id)
-    .map((a) => ({
-      accountId: a.accountId,
-      accountName: accounts.find((acc) => acc.id === a.accountId)?.name ?? "Unknown account",
-      amount: a.amount,
-    }))
-    .sort((a, b) => b.amount - a.amount);
+    .filter((allocation) => allocation.goalId === goal.id)
+    .map((allocation) => {
+      const account = accounts.find((item) => item.id === allocation.accountId);
+      const currency = account?.currency ?? profile?.currency ?? "KSh";
+      const converted = profile
+        ? convertToBase(allocation.amount, currency, profile)
+        : allocation.amount;
+      if (converted === null) missingFx.add(currency);
+      return {
+        accountId: allocation.accountId,
+        accountName: account?.name ?? "Unknown account",
+        amount: allocation.amount,
+        currency,
+        baseAmount: converted ?? 0,
+      };
+    })
+    .sort((left, right) => right.baseAmount - left.baseAmount);
 
-  const allocated = lines.reduce((sum, l) => sum + l.amount, 0);
+  const allocated = lines.reduce((sum, line) => sum + line.baseAmount, 0);
   const contributed = goal.saved || 0;
   const funded = allocated + contributed;
   const remaining = Math.max(0, goal.target - funded);
   const percent = goal.target > 0 ? Math.min(100, Math.round((funded / goal.target) * 100)) : 0;
 
-  return { allocated, contributed, funded, remaining, percent, lines };
+  return {
+    allocated,
+    contributed,
+    funded,
+    remaining,
+    percent,
+    lines,
+    missingFxCurrencies: Array.from(missingFx).sort(),
+  };
 }
 
 export interface AllocationValidation {
