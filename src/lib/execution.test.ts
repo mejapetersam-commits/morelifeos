@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { calculateChallengeStats, calculateRoutineStreak, getDateKey } from "./execution";
+
+describe("execution date and consistency calculations", () => {
+  it("uses the configured timezone for the daily date key", () => {
+    expect(getDateKey(new Date("2026-12-01T21:30:00.000Z"), "Africa/Nairobi")).toBe("2026-12-02");
+  });
+
+  it("calculates completed days, missed days, and streaks from recorded check-ins", () => {
+    const stats = calculateChallengeStats({
+      duration: 5,
+      startDate: "2026-12-01",
+      missedDayRule: "break_streak",
+      checkIns: [
+        { id: "1", date: "2026-12-01", commitmentIds: ["a"], status: "completed", createdAt: "" },
+        { id: "2", date: "2026-12-02", commitmentIds: ["a"], status: "completed", createdAt: "" },
+        { id: "3", date: "2026-12-03", commitmentIds: [], status: "missed", createdAt: "" },
+      ],
+    }, "2026-12-04");
+
+    expect(stats.elapsedDays).toBe(4);
+    expect(stats.completedDays).toBe(2);
+    expect(stats.missedDays).toBe(1);
+    expect(stats.currentStreak).toBe(0);
+    expect(stats.longestStreak).toBe(2);
+    expect(stats.completionRate).toBe(50);
+  });
+
+  it("allows the configured recovery day without treating it as a completed day", () => {
+    const stats = calculateChallengeStats({
+      duration: 5,
+      startDate: "2026-12-01",
+      missedDayRule: "allow_one_recovery",
+      recoveryDaysAllowed: 1,
+      checkIns: [
+        { id: "1", date: "2026-12-01", commitmentIds: ["a"], status: "completed", createdAt: "" },
+        { id: "2", date: "2026-12-02", commitmentIds: ["a"], status: "completed", createdAt: "" },
+        { id: "3", date: "2026-12-03", commitmentIds: [], status: "missed", createdAt: "" },
+      ],
+    }, "2026-12-04");
+
+    expect(stats.currentStreak).toBe(2);
+    expect(stats.missedDays).toBe(1);
+  });
+
+  it("calculates a routine streak ending yesterday when today is still pending", () => {
+    expect(calculateRoutineStreak([
+      { id: "1", routineId: "r1", date: "2026-12-02", status: "completed" },
+      { id: "2", routineId: "r1", date: "2026-12-03", status: "completed" },
+    ], "r1", "2026-12-04")).toBe(2);
+  });
+});
