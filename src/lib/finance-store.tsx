@@ -24,6 +24,7 @@ import type {
   Transaction,
 } from "./finance-types";
 import { pruneAllocations, validateAllocation } from "./allocations";
+import { convertBetweenCurrencies, convertFromBase, convertToBase, exchangeRateToBase } from "./finance-utils";
 import { useSession } from "./auth-client";
 import { createDefaultPersonalOS, mergeLegacyPersonalOS, type GrowthItem, type PersonalOSData } from "./personal-os-types";
 
@@ -218,12 +219,42 @@ function applyTxToAccounts(accounts: Account[], tx: Transaction): Account[] {
     // a transfer into an investment-type account, so the destination
     // account needs the same credit a transfer would get.
     if ((tx.type === "transfer" || tx.type === "investment") && a.id === tx.toAccountId) {
-      return { ...a, balance: a.balance + tx.amount };
+      return { ...a, balance: a.balance + (tx.toAmount ?? tx.amount) };
     }
     return a;
   });
 }
 
+function prepareTransaction(state: FinanceState, transaction: Transaction): Transaction | null {
+  const source = state.accounts.find((account) => account.id === transaction.accountId);
+  const sourceCurrency = source?.currency ?? state.profile.currency;
+  const sourceRate = exchangeRateToBase(sourceCurrency, state.profile);
+  let toAmount = transaction.toAmount;
+
+  if ((transaction.type === "transfer" || transaction.type === "investment") && transaction.toAccountId) {
+    const destination = state.accounts.find((account) => account.id === transaction.toAccountId);
+    if (!destination) return null;
+    if (toAmount === undefined) {
+      toAmount = convertBetweenCurrencies(transaction.amount, sourceCurrency, destination.currency, state.profile) ?? undefined;
+    }
+    if (toAmount === undefined || !Number.isFinite(toAmount) || toAmount < 0) return null;
+  }
+
+  return {
+    ...transaction,
+    toAmount,
+    exchangeRateToBase: transaction.exchangeRateToBase ?? sourceRate ?? undefined,
+    exchangeRateBaseCurrency: state.profile.currency,
+  };
+}
+
+function reverseTransaction(transaction: Transaction): Transaction {
+  return {
+    ...transaction,
+    amount: -transaction.amount,
+    toAmount: transaction.toAmount === undefined ? undefined : -transaction.toAmount,
+  };
+}
 /** Advance a recurring rule's nextDate by one period. */
 function advance(rule: RecurringTransaction): string {
   const d = new Date(rule.nextDate);
