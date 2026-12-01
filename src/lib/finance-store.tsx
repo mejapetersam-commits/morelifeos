@@ -412,6 +412,33 @@ export function mergeByUpdatedAt<T extends { id: string; updatedAt?: string }>(l
   return Array.from(merged.values());
 }
 
+function mergeGoals(local: Goal[], cloud: Goal[]): Goal[] {
+  const ids = new Set([...local, ...cloud].map((goal) => goal.id));
+  return Array.from(ids).map((id) => {
+    const localGoal = local.find((goal) => goal.id === id);
+    const cloudGoal = cloud.find((goal) => goal.id === id);
+    if (!localGoal) return cloudGoal!;
+    if (!cloudGoal) return localGoal;
+    const localTime = Date.parse(localGoal.updatedAt ?? "") || 0;
+    const cloudTime = Date.parse(cloudGoal.updatedAt ?? "") || 0;
+    const primary = localTime >= cloudTime ? localGoal : cloudGoal;
+    const secondary = primary === localGoal ? cloudGoal : localGoal;
+    const history = new Map<string, NonNullable<Goal["progressHistory"]>[number]>();
+    for (const entry of secondary.progressHistory ?? []) history.set(entry.date, entry);
+    for (const entry of primary.progressHistory ?? []) {
+      const existing = history.get(entry.date);
+      const entryTime = Date.parse(entry.updatedAt ?? "") || 0;
+      const existingTime = Date.parse(existing?.updatedAt ?? "") || 0;
+      if (!existing || entryTime >= existingTime) history.set(entry.date, entry);
+    }
+    return {
+      ...secondary,
+      ...primary,
+      progressHistory: Array.from(history.values()).sort((left, right) => left.date.localeCompare(right.date)),
+    };
+  });
+}
+
 function mergeProfile(local: Profile, cloud: Profile): Profile {
   if (local.currency !== cloud.currency) return local;
   const localFx = local.exchangeRates;
@@ -427,7 +454,7 @@ export function mergeStates(local: FinanceState, cloud: FinanceState): FinanceSt
     profile: mergeProfile(local.profile, cloud.profile),
     accounts: mergeById(local.accounts, cloud.accounts),
     transactions: mergeById(local.transactions, cloud.transactions),
-    goals: mergeById(local.goals, cloud.goals),
+    goals: mergeGoals(local.goals, cloud.goals),
     reviews: mergeById(local.reviews, cloud.reviews),
     budgets: mergeById(local.budgets, cloud.budgets),
     recurring: mergeById(local.recurring, cloud.recurring),
