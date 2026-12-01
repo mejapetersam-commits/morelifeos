@@ -450,7 +450,7 @@ function Money() {
                     <div key={b.id} className="rounded-2xl bg-surface-elevated p-6 shadow-soft">
                       <div className="flex items-start justify-between">
                         <div>
-                          <div className="font-display text-base font-semibold">{b.category}</div>
+                          <div className="flex items-center gap-2 font-display text-base font-semibold">{b.category}{b.essential && <span className="rounded-full bg-sage/15 px-2 py-0.5 text-[10px] font-medium text-sage">Essential</span>}</div>
                           <div className="mt-1 text-sm num text-muted-foreground">
                             {formatMoney(spent, currency)} of{" "}
                             {formatMoney(b.monthlyLimit, currency)}
