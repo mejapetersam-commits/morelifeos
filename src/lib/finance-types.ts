@@ -269,6 +269,8 @@ export interface InboxItem {
   status: InboxItemStatus;
   createdAt: string;
   archivedAt?: string;
+  convertedAt?: string;
+  convertedTo?: { type: "task" | "goal" | "transaction"; id: string };
 }
 
 /**
