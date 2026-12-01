@@ -87,6 +87,6 @@ describe("execution date and consistency calculations", () => {
     expect(calculateRoutineStreak([
       { id: "1", routineId: "r1", date: "2026-12-02", status: "completed" },
       { id: "2", routineId: "r1", date: "2026-12-03", status: "completed" },
-    ], "r1", "2026-12-04")).toBe(2);
+    ], { id: "r1", title: "Daily walk", cadence: "Daily", time: "" }, "2026-12-04")).toBe(2);
   });
 });
