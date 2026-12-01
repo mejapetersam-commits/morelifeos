@@ -406,6 +406,7 @@ export function mergeStates(local: FinanceState, cloud: FinanceState): FinanceSt
     inbox: mergeById(local.inbox, cloud.inbox),
     decisions: mergeById(local.decisions, cloud.decisions),
     allocations: mergeById(local.allocations ?? [], cloud.allocations ?? []),
+    debts: mergeById(local.debts ?? [], cloud.debts ?? []),
     personalOS: mergePersonalOSState(
       local.personalOS ?? createDefaultPersonalOS(),
       cloud.personalOS ?? createDefaultPersonalOS(),
