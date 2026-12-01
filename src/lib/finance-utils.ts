@@ -313,6 +313,39 @@ export function generateInsights(state: FinanceState, m: FinanceMetrics): Insigh
     }
   }
 
+  const emergencyFund = computeEmergencyFundCoverage(state, 3);
+  if (emergencyFund.essentialMonthlySpend > 0 && (emergencyFund.monthsCovered ?? 0) < 3) {
+    out.push({
+      id: "emergency-fund-gap",
+      tone: "attention",
+      observation: `Your emergency fund covers ${(emergencyFund.monthsCovered ?? 0).toFixed(1)} of 3 target months.`,
+      explanation: `Based on essential budgets, you are ${formatMoney(emergencyFund.shortfall, currency)} short of the selected three-month buffer.`,
+      options: ["Set a monthly emergency-fund contribution", "Review essential budgets", "Protect available cash"],
+    });
+  }
+
+  const highInterestDebts = (state.debts ?? []).filter((debt) => debt.annualInterestRate >= 18);
+  if (highInterestDebts.length > 0) {
+    out.push({
+      id: "high-interest-debt",
+      tone: "attention",
+      observation: `${highInterestDebts.length} debt account(s) have interest rates of 18% or higher.`,
+      explanation: "High-interest balances can erode cash flow quickly. Compare avalanche repayment before increasing lower-return savings.",
+      options: ["Compare avalanche and snowball", "Review minimum payments", "Update outstanding balances"],
+    });
+  }
+
+  const forecast = computeCashFlowForecast(state, 3);
+  const cashShortfall = forecast.historyMonths > 0 ? forecast.months.find((month) => month.closingCash < 0) : undefined;
+  if (cashShortfall) {
+    out.push({
+      id: "forecast-cash-shortfall",
+      tone: "attention",
+      observation: `Projected liquid cash becomes negative in ${cashShortfall.month}.`,
+      explanation: "This projection uses recent operating cash flow and probability-weighted pipeline income. Review upcoming spending and expected receipts.",
+      options: ["Review recurring commitments", "Follow up on expected income", "Rebuild the cash-flow forecast"],
+    });
+  }
   if (m.monthIncome > m.prevIncome && m.prevIncome > 0) {
     out.push({
       id: "inc-up",
