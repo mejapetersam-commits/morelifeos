@@ -1217,6 +1217,7 @@ export interface WeekSummary {
   topCategory: string | null;
   topCategoryAmount: number;
   txCount: number;
+  goalContributions: { goalId: string; goalName: string; amount: number }[];
   missingFxCurrencies: string[];
 }
 
@@ -1251,6 +1252,17 @@ export function computeWeekSummary(state: FinanceState, weekStart: Date): WeekSu
     const category = item.transaction.category;
     byCategory.set(category, (byCategory.get(category) || 0) + item.amount);
   }
+  const goalContributionMap = new Map<string, number>();
+  for (const item of converted) {
+    if (item.transaction.type !== "expense" || !item.transaction.goalId) continue;
+    goalContributionMap.set(item.transaction.goalId, (goalContributionMap.get(item.transaction.goalId) ?? 0) + item.amount);
+  }
+  const goalContributions = Array.from(goalContributionMap.entries()).map(([goalId, amount]) => ({
+    goalId,
+    goalName: state.goals.find((goal) => goal.id === goalId)?.name ?? "Archived goal",
+    amount,
+  }));
+
   let topCategory: string | null = null;
   let topCategoryAmount = 0;
   for (const [cat, amt] of byCategory) {
@@ -1267,6 +1279,7 @@ export function computeWeekSummary(state: FinanceState, weekStart: Date): WeekSu
     topCategory,
     topCategoryAmount,
     txCount: txs.length,
+    goalContributions,
     missingFxCurrencies: Array.from(missingFx).sort(),
   };
 }
