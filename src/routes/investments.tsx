@@ -315,13 +315,18 @@ function InvestmentsPage() {
 
 function InvestmentForm({
   initial,
+  defaultCurrency,
+  currencyLocked = false,
   onSubmit,
   submitLabel,
 }: {
   initial?: Partial<Account>;
+  defaultCurrency: string;
+  currencyLocked?: boolean;
   onSubmit: (v: {
     name: string;
     balance: number;
+    currency: string;
     institution: string;
     institutionType: InstitutionType;
     expectedAnnualReturn: number;
@@ -338,7 +343,8 @@ function InvestmentForm({
     initial?.institutionType || "sacco",
   );
   const [balance, setBalance] = useState(String(initial?.balance ?? ""));
-  const [rate, setRate] = useState(String(initial?.expectedAnnualReturn ?? ""));
+  const [currency, setCurrency] = useState(initial?.currency || defaultCurrency);
+  const [rate, setRate = useState(String(initial?.expectedAnnualReturn ?? ""));
   const [compounding, setCompounding] = useState<CompoundingFrequency>(
     initial?.compoundingFrequency || "annually",
   );
@@ -351,6 +357,7 @@ function InvestmentForm({
     onSubmit({
       name: name.trim(),
       balance: Number(balance) || 0,
+      currency: currency.trim() || defaultCurrency,
       institution: institution.trim(),
       institutionType,
       expectedAnnualReturn: Number(rate) || 0,
@@ -382,6 +389,11 @@ function InvestmentForm({
             placeholder="e.g. Mwalimu National"
           />
         </div>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor={`${uid}-currency`}>Currency code</Label>
+        <Input id={`${uid}-currency`} value={currency} onChange={(event) => setCurrency(event.target.value)} disabled={currencyLocked} placeholder="KSh, USD, EUR" />
+        {currencyLocked && <p className="text-xs text-muted-foreground">Currency is locked after transactions exist to protect historical values.</p>}
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-1.5">
@@ -475,7 +487,7 @@ function InvestmentForm({
   );
 }
 
-function AddInvestmentDialog({ onAdd }: { onAdd: (a: Omit<Account, "id" | "currency">) => void }) {
+function AddInvestmentDialog({ defaultCurrency, onAdd }: { defaultCurrency: string; onAdd: (a: Omit<Account, "id">) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -490,6 +502,7 @@ function AddInvestmentDialog({ onAdd }: { onAdd: (a: Omit<Account, "id" | "curre
         </DialogHeader>
         <InvestmentForm
           submitLabel="Add account"
+          defaultCurrency={defaultCurrency}
           onSubmit={(v) => {
             onAdd({ type: "investment", ...v });
             setOpen(false);
@@ -502,9 +515,11 @@ function AddInvestmentDialog({ onAdd }: { onAdd: (a: Omit<Account, "id" | "curre
 
 function EditInvestmentDialog({
   account,
+  currencyLocked = false,
   onSave,
 }: {
   account: Account;
+  currencyLocked?: boolean;
   onSave: (patch: Partial<Account>) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -524,6 +539,8 @@ function EditInvestmentDialog({
         </DialogHeader>
         <InvestmentForm
           initial={account}
+          defaultCurrency={account.currency}
+          currencyLocked={currencyLocked}
           submitLabel="Save changes"
           onSubmit={(v) => {
             onSave(v);
