@@ -824,7 +824,8 @@ function AddTxDialog({
     !accountId ||
     !amount ||
     Number(amount) <= 0 ||
-    (type === "investment" && !toInvestmentAccountId) ||
+    (type === "investment" && (!toInvestmentAccountId || toInvestmentAccountId === accountId)) ||
+    (type === "transfer" && (!toAccountId || toAccountId === accountId)) ||
     needsManualToAmount;
 
   const submit = () => {
@@ -884,6 +885,7 @@ function AddTxDialog({
                 key={t}
                 onClick={() => {
                   setType(t);
+                  setToAmount("");
                   if (t === "income") autoMatchSource(accountId);
                 }}
                 aria-pressed={type === t}
