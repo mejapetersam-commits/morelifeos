@@ -192,6 +192,7 @@ function Plan() {
   const dueRoutines = data.routines.filter((routine) => routine.active !== false && isRoutineDueOnDate(routine, today, data.routineCheckIns));
   const completedRoutinesToday = dueRoutines.filter((routine) => data.routineCheckIns.some((item) => item.routineId === routine.id && item.date === today && item.status === "completed")).length;
   const challengeStats = calculateChallengeStats(data.challenge, today);
+  const definitionLocked = data.challenge.active || data.challenge.checkIns.length > 0;
   const selectedDateRecord = data.challenge.checkIns.find((item) => item.date === checkInDate);
 
   useEffect(() => {
@@ -204,6 +205,18 @@ function Plan() {
     setCheckInNote(selectedDateRecord?.note ?? "");
     setCheckInEvidence(selectedDateRecord?.evidence ?? "");
   }, [checkInDate, data.challenge.checkIns]);
+
+  useEffect(() => {
+    if (data.challenge.active && challengeStats.finished && !data.challenge.completedAt) {
+      update({
+        challenge: {
+          ...data.challenge,
+          active: false,
+          completedAt: new Date().toISOString(),
+        },
+      });
+    }
+  }, [challengeStats.finished, data.challenge.active, data.challenge.completedAt]);
 
   function addTask() {
     const title = taskTitle.trim();
@@ -330,13 +343,13 @@ function Plan() {
     update({
       challenge: {
         ...data.challenge,
-        active: true,
+        active: false,
         startDate: today,
         checkIns: [],
         completedAt: undefined,
       },
     });
-    toast.success("Challenge restarted from today.");
+    toast.success("Challenge reset. Review your rules and activate when ready.");
   }
 
   if (!loaded) return <AppShell><SectionHeader title="Plan" description="Your planning workspace." /><p className="text-sm text-muted-foreground">Loading your saved plan…</p></AppShell>;
@@ -451,15 +464,15 @@ function Plan() {
           <div className="flex items-center gap-2 font-semibold"><ShieldCheck className="h-4 w-4 text-emerald" /> Consistency Challenge</div>
           <p className="mt-1 text-xs text-muted-foreground">Set commitments, record evidence and track your actual consistency.</p>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <label className="text-xs font-medium">Challenge name<input className="mt-1 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm" value={data.challenge.name} onChange={(e) => update({ challenge: { ...data.challenge, name: e.target.value } })} /></label>
-            <label className="text-xs font-medium">Duration in days<input type="number" min="1" max="365" className="mt-1 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm" value={data.challenge.duration} disabled={data.challenge.active} onChange={(e) => update({ challenge: { ...data.challenge, duration: Math.max(1, Math.min(365, Number(e.target.value) || 1)) } })} /></label>
-            <label className="text-xs font-medium">Start date<input type="date" disabled={data.challenge.active} className="mt-1 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm" value={data.challenge.startDate} onChange={(e) => update({ challenge: { ...data.challenge, startDate: e.target.value } })} /></label>
-            <label className="text-xs font-medium">Missed-day rule<select className="mt-1 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm" value={data.challenge.missedDayRule} onChange={(e) => update({ challenge: { ...data.challenge, missedDayRule: e.target.value as PersonalOSData["challenge"]["missedDayRule"] } })}><option value="break_streak">Missed day breaks streak</option><option value="allow_one_recovery">Allow one recovery day</option><option value="restart">Restart after a missed day</option></select></label>
+            <label className="text-xs font-medium">Challenge name<input className="mt-1 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm" value={data.challenge.name} disabled={definitionLocked} onChange={(e) => update({ challenge: { ...data.challenge, name: e.target.value } })} /></label>
+            <label className="text-xs font-medium">Duration in days<input type="number" min="1" max="365" className="mt-1 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm" value={data.challenge.duration} disabled={definitionLocked} onChange={(e) => update({ challenge: { ...data.challenge, duration: Math.max(1, Math.min(365, Number(e.target.value) || 1)) } })} /></label>
+            <label className="text-xs font-medium">Start date<input type="date" disabled={definitionLocked} className="mt-1 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm" value={data.challenge.startDate} onChange={(e) => update({ challenge: { ...data.challenge, startDate: e.target.value } })} /></label>
+            <label className="text-xs font-medium">Missed-day rule<select className="mt-1 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm" value={data.challenge.missedDayRule} disabled={definitionLocked} onChange={(e) => update({ challenge: { ...data.challenge, missedDayRule: e.target.value as PersonalOSData["challenge"]["missedDayRule"] } })}><option value="break_streak">Missed day breaks streak</option><option value="allow_one_recovery">Allow one recovery day</option><option value="restart">Restart after a missed day</option></select></label>
           </div>
-          {data.challenge.missedDayRule === "allow_one_recovery" && <label className="mt-3 block text-xs font-medium">Recovery days allowed<input type="number" min="0" max="5" className="mt-1 w-28 rounded-xl border border-input bg-background px-3 py-2 text-sm" value={data.challenge.recoveryDaysAllowed} onChange={(e) => update({ challenge: { ...data.challenge, recoveryDaysAllowed: Math.max(0, Math.min(5, Number(e.target.value) || 0)) } })} /></label>}
-          <div className="mt-4 flex gap-2"><input className="min-w-0 flex-1 rounded-xl border border-input bg-background px-3 py-2 text-sm" placeholder="Add a daily commitment…" value={commitmentTitle} onChange={(e) => setCommitmentTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addCommitment()} /><button onClick={addCommitment} className="rounded-xl bg-emerald px-3 text-white"><Plus className="h-4 w-4" /></button></div>
+          {data.challenge.missedDayRule === "allow_one_recovery" && <label className="mt-3 block text-xs font-medium">Recovery days allowed<input type="number" min="0" max="5" className="mt-1 w-28 rounded-xl border border-input bg-background px-3 py-2 text-sm" value={data.challenge.recoveryDaysAllowed} disabled={definitionLocked} onChange={(e) => update({ challenge: { ...data.challenge, recoveryDaysAllowed: Math.max(0, Math.min(5, Number(e.target.value) || 0)) } })} /></label>}
+          <div className="mt-4 flex gap-2"><input className="min-w-0 flex-1 rounded-xl border border-input bg-background px-3 py-2 text-sm" placeholder="Add a daily commitment…" disabled={definitionLocked} value={commitmentTitle} onChange={(e) => setCommitmentTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addCommitment()} /><button onClick={addCommitment} disabled={definitionLocked || !commitmentTitle.trim()} className="rounded-xl bg-emerald px-3 text-white disabled:opacity-40"><Plus className="h-4 w-4" /></button></div>
           <div className="mt-3 space-y-2">
-            {data.challenge.commitments.map((item) => <div key={item.id} className="flex items-center gap-2 rounded-xl bg-background px-3 py-2"><input className="min-w-0 flex-1 bg-transparent text-sm outline-none" value={item.title} onChange={(e) => update({ challenge: { ...data.challenge, commitments: data.challenge.commitments.map((c) => c.id === item.id ? { ...c, title: e.target.value } : c) } })} /><button aria-label={`Delete commitment ${item.title}`} onClick={() => update({ challenge: { ...data.challenge, commitments: data.challenge.commitments.filter((c) => c.id !== item.id) } })} className="text-muted-foreground hover:text-coral"><Trash2 className="h-4 w-4" /></button></div>)}
+            {data.challenge.commitments.map((item) => <div key={item.id} className="flex items-center gap-2 rounded-xl bg-background px-3 py-2"><input className="min-w-0 flex-1 bg-transparent text-sm outline-none" value={item.title} disabled={definitionLocked} onChange={(e) => update({ challenge: { ...data.challenge, commitments: data.challenge.commitments.map((c) => c.id === item.id ? { ...c, title: e.target.value } : c) } })} /><button aria-label={`Delete commitment ${item.title}`} disabled={definitionLocked} onClick={() => update({ challenge: { ...data.challenge, commitments: data.challenge.commitments.filter((c) => c.id !== item.id) } })} className="text-muted-foreground hover:text-coral"><Trash2 className="h-4 w-4" /></button></div>)}
             {data.challenge.commitments.length === 0 && <p className="py-3 text-center text-xs text-muted-foreground">Add at least one commitment before activating the challenge.</p>}
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -482,7 +495,10 @@ function Plan() {
             {challengeStats.failed ? (
               <button onClick={restartChallenge} className="rounded-xl bg-emerald px-4 py-2 text-xs font-semibold text-white">Restart challenge</button>
             ) : (
-              <button disabled={!data.challenge.commitments.length || challengeStats.finished} onClick={() => data.challenge.active ? update({ challenge: { ...data.challenge, active: false } }) : activateChallenge()} className="rounded-xl bg-emerald px-4 py-2 text-xs font-semibold text-white disabled:opacity-40">{data.challenge.active ? "Pause challenge" : "Activate challenge"}</button>
+              <div className="flex flex-wrap gap-2">
+                <button disabled={!data.challenge.commitments.length || challengeStats.finished} onClick={() => data.challenge.active ? update({ challenge: { ...data.challenge, active: false } }) : activateChallenge()} className="rounded-xl bg-emerald px-4 py-2 text-xs font-semibold text-white disabled:opacity-40">{data.challenge.active ? "Pause challenge" : data.challenge.checkIns.length ? "Resume challenge" : "Activate challenge"}</button>
+                {!data.challenge.active && data.challenge.checkIns.length > 0 && <button onClick={restartChallenge} className="rounded-xl border border-border px-4 py-2 text-xs font-semibold">Restart from today</button>}
+              </div>
             )}
           </div>
           {data.challenge.active && !challengeStats.finished && !challengeStats.failed && (
