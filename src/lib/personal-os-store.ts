@@ -4,6 +4,7 @@ import type { GoalStatus } from "./finance-types";
 import {
   createDefaultPersonalOS,
   mergeLegacyPersonalOS,
+  type GrowthItem,
   type PersonalOSData,
 } from "./personal-os-types";
 
