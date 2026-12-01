@@ -121,6 +121,34 @@ describe("goalFunding", () => {
     expect(view.lines.map((l) => l.accountName)).toEqual(["Sanlam MMF", "NCBA", "CIC MMF"]);
   });
 
+  it("converts foreign-currency allocations before applying them to a base-currency goal", () => {
+    const usdAccount = { ...acct("usd", "USD account", 100), currency: "USD" };
+    const usdAllocation = [alloc("usd-allocation", "vitara", "usd", 100)];
+    const profile = {
+      currency: "KSh",
+      exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } },
+      monthlyIncome: 0,
+      fixedExpenses: 0,
+      variableExpenses: 0,
+      savings: 0,
+      investments: 0,
+      debt: 0,
+      vision: [],
+      onboarded: true,
+    };
+    const view = goalFunding(goal("vitara", 20_000), usdAllocation, [usdAccount], profile);
+    expect(view.allocated).toBe(13_000);
+    expect(view.funded).toBe(13_000);
+    expect(view.missingFxCurrencies).toEqual([]);
+  });
+
+  it("flags allocations whose currency has no exchange rate", () => {
+    const usdAccount = { ...acct("usd", "USD account", 100), currency: "USD" };
+    const view = goalFunding(goal("vitara", 20_000), [alloc("usd-allocation", "vitara", "usd", 100)], [usdAccount], state().profile);
+    expect(view.allocated).toBe(0);
+    expect(view.missingFxCurrencies).toEqual(["USD"]);
+  });
+
   it("counts legacy moved-money contributions alongside allocations", () => {
     const view = goalFunding(goal("vitara", 100_000, 10_000), allocations, accounts);
     expect(view.contributed).toBe(10_000);
