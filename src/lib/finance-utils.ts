@@ -375,7 +375,10 @@ export function generateInsights(state: FinanceState, m: FinanceMetrics): Insigh
   const personal = state.personalOS;
   if (personal) {
     const timezone = personal.calendar.timezone || "Africa/Nairobi";
-    const dateKey = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+    const dateKey = (date: Date) => {
+      try { return new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date); }
+      catch { return date.toISOString().slice(0, 10); }
+    };
     const todayKey = dateKey(new Date());
     const overdueTasks = personal.tasks.filter((task) => task.dueDate && task.dueDate < todayKey && !task.done && task.status !== "completed" && task.status !== "cancelled");
     if (overdueTasks.length > 0) {
