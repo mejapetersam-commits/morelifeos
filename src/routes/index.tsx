@@ -183,19 +183,19 @@ function Home() {
 
         <section className="grid gap-4 lg:grid-cols-[1fr_1fr]">
           <div className="rounded-[24px] border border-border/80 bg-surface-elevated p-5 shadow-soft md:p-6">
-            <SectionTitle eyebrow="Look back, move forward" title="Weekly review" />
+            <SectionTitle eyebrow="Look back, move forward" title="Financial review" />
             {latestReview ? (
               <div className="rounded-2xl bg-background/80 p-4">
                 <div className="text-xs text-muted-foreground">Latest review · week of {new Date(latestReview.weekOf).toLocaleDateString()}</div>
-                <p className="mt-2 text-sm font-medium">Your latest reflection is ready to revisit.</p>
+                <p className="mt-2 text-sm font-medium">Your latest financial reflection is ready to revisit.</p>
               </div>
             ) : (
               <div className="rounded-2xl bg-background/80 p-4">
                 <div className="flex items-center gap-2 text-sm font-semibold"><ClipboardCheck className="h-4 w-4 text-sage" /> Your week, with perspective</div>
-                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">The weekly review will draw from these recorded tasks, routines and challenge check-ins, not assumptions about what you completed.</p>
+                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">This review currently covers financial activity and decisions. Daily execution and growth metrics will be connected in the next review phase.</p>
               </div>
             )}
-            <div className="mt-4 flex flex-wrap items-center gap-4"><Link to="/reviews" className="inline-flex items-center gap-1 text-xs font-semibold text-sage">Open weekly reviews <ChevronRight className="h-3 w-3" /></Link></div>
+            <div className="mt-4 flex flex-wrap items-center gap-4"><Link to="/reviews" className="inline-flex items-center gap-1 text-xs font-semibold text-sage">Open financial review <ChevronRight className="h-3 w-3" /></Link></div>
           </div>
 
           <div className="rounded-[24px] border border-border/80 bg-surface-elevated p-5 shadow-soft md:p-6">
@@ -240,7 +240,7 @@ function Home() {
             <QuickAction to="/plan" icon={CalendarDays} label="Plan my day" />
             <QuickAction to="/money" icon={Wallet} label="Add transaction" />
             <QuickAction to="/growth" icon={Target} label="Set a goal" />
-            <QuickAction to="/reviews" icon={ClipboardCheck} label="Review my week" />
+            <QuickAction to="/reviews" icon={ClipboardCheck} label="Review finances" />
           </div>
         </section>
       </div>
