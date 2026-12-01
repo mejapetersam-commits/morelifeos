@@ -39,13 +39,22 @@ function Growth() {
     if (!title) return;
     updateItems(key, [
       ...data.growth[key],
-      { id: makeId(), title, detail: "", status: "Not started", targetDate: "" },
+      { id: makeId(), title, detail: "", status: "Not started", targetDate: "", createdAt: new Date().toISOString() },
     ]);
     setDrafts((current) => ({ ...current, [key]: "" }));
   }
 
   function patchItem(key: SectionKey, id: string, patch: Partial<GrowthItem>) {
-    updateItems(key, data.growth[key].map((item) => item.id === id ? { ...item, ...patch } : item));
+    const now = new Date().toISOString();
+    updateItems(key, data.growth[key].map((item) => {
+      if (item.id !== id) return item;
+      const completedAt = patch.status === "Completed" && item.status !== "Completed"
+        ? now
+        : patch.status && patch.status !== "Completed"
+          ? undefined
+          : item.completedAt;
+      return { ...item, ...patch, updatedAt: now, completedAt };
+    }));
   }
 
   function addPersonalGoal() {
