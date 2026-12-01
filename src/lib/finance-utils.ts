@@ -7,6 +7,7 @@ import type {
   InstitutionType,
   Transaction,
   TxType,
+  Profile,
 } from "./finance-types";
 
 export function greeting(now = new Date(), name?: string) {
@@ -61,6 +62,46 @@ export function healthScore(m: FinanceMetrics, hasGoals: boolean): number | null
   return Math.max(0, Math.min(100, s));
 }
 
+/** Returns the current base-currency value of one unit of the supplied currency. */
+export function exchangeRateToBase(currency: string, profile: Profile): number | null {
+  if (currency === profile.currency) return 1;
+  const fx = profile.exchangeRates;
+  if (!fx || fx.baseCurrency !== profile.currency) return null;
+  const rate = fx.rates?.[currency];
+  return typeof rate === "number" && Number.isFinite(rate) && rate > 0 ? rate : null;
+}
+
+export function convertToBase(amount: number, currency: string, profile: Profile): number | null {
+  const rate = exchangeRateToBase(currency, profile);
+  return rate === null ? null : amount * rate;
+}
+
+export function convertFromBase(amount: number, currency: string, profile: Profile): number | null {
+  const rate = exchangeRateToBase(currency, profile);
+  return rate === null ? null : amount / rate;
+}
+
+export function convertBetweenCurrencies(
+  amount: number,
+  fromCurrency: string,
+  toCurrency: string,
+  profile: Profile,
+): number | null {
+  const fromRate = exchangeRateToBase(fromCurrency, profile);
+  const toRate = exchangeRateToBase(toCurrency, profile);
+  return fromRate === null || toRate === null ? null : (amount * fromRate) / toRate;
+}
+
+function transactionToBase(state: FinanceState, transaction: Transaction): number | null {
+  const account = state.accounts.find((item) => item.id === transaction.accountId);
+  const currency = account?.currency ?? state.profile.currency;
+  const snapshotIsCurrent = transaction.exchangeRateBaseCurrency === state.profile.currency;
+  const rate = snapshotIsCurrent && transaction.exchangeRateToBase && transaction.exchangeRateToBase > 0
+    ? transaction.exchangeRateToBase
+    : exchangeRateToBase(currency, state.profile);
+  return rate === null ? null : transaction.amount * rate;
+}
+
 export function formatMoney(amount: number, currency = "KSh") {
   const sign = amount < 0 ? "-" : "";
   const abs = Math.abs(amount);
@@ -92,21 +133,24 @@ export interface FinanceMetrics {
   prevExpenses: number;
   byCategory: Record<string, number>;
   prevByCategory: Record<string, number>;
+  missingFxCurrencies: string[];
 }
 
 export function computeMetrics(state: FinanceState): FinanceMetrics {
-  const accounts = state.accounts;
-  const availableCash = accounts
-    .filter((a) => a.type !== "investment")
-    .reduce((s, a) => s + a.balance, 0);
-  const invest = accounts.filter((a) => a.type === "investment").reduce((s, a) => s + a.balance, 0);
-  // profile.investments was a rough figure captured once at onboarding,
-  // before the real Investment Accounts feature existed. Counting it here
-  // as well as real investment account balances double-counts — anyone
-  // who onboarded before that feature shipped would see a phantom number
-  // in Net Worth with no account or transaction behind it, and no way to
-  // edit or clear it. Real investment accounts (with a traceable opening
-  // balance) are the source of truth now.
+  const missingFx = new Set<string>();
+  const accountValue = (account: Account) => {
+    const value = convertToBase(account.balance, account.currency, state.profile);
+    if (value === null) missingFx.add(account.currency);
+    return value ?? 0;
+  };
+  const availableCash = state.accounts
+    .filter((account) => account.type !== "investment")
+    .reduce((sum, account) => sum + accountValue(account), 0);
+  const invest = state.accounts
+    .filter((account) => account.type === "investment")
+    .reduce((sum, account) => sum + accountValue(account), 0);
+  // profile.investments is a legacy onboarding estimate; actual investment
+  // accounts remain the source of truth to avoid double counting.
   const netWorth = availableCash + invest - state.profile.debt;
 
   let monthIncome = 0;
@@ -116,28 +160,30 @@ export function computeMetrics(state: FinanceState): FinanceMetrics {
   const byCategory: Record<string, number> = {};
   const prevByCategory: Record<string, number> = {};
 
-  for (const t of state.transactions) {
-    // Opening-balance transactions represent money that existed before
-    // tracking started, not real cash flow — including them here would
-    // make account creation look like an income/expense event.
-    if (t.isOpeningBalance) continue;
-    if (inMonth(t.date)) {
-      if (t.type === "income") monthIncome += t.amount;
-      else if (t.type === "expense") {
-        monthExpenses += t.amount;
-        byCategory[t.category] = (byCategory[t.category] || 0) + t.amount;
+  for (const transaction of state.transactions) {
+    if (transaction.isOpeningBalance) continue;
+    const amount = transactionToBase(state, transaction);
+    if (amount === null) {
+      const account = state.accounts.find((item) => item.id === transaction.accountId);
+      if (account) missingFx.add(account.currency);
+      continue;
+    }
+    if (inMonth(transaction.date)) {
+      if (transaction.type === "income") monthIncome += amount;
+      else if (transaction.type === "expense") {
+        monthExpenses += amount;
+        byCategory[transaction.category] = (byCategory[transaction.category] || 0) + amount;
       }
-    } else if (inPrevMonth(t.date)) {
-      if (t.type === "income") prevIncome += t.amount;
-      else if (t.type === "expense") {
-        prevExpenses += t.amount;
-        prevByCategory[t.category] = (prevByCategory[t.category] || 0) + t.amount;
+    } else if (inPrevMonth(transaction.date)) {
+      if (transaction.type === "income") prevIncome += amount;
+      else if (transaction.type === "expense") {
+        prevExpenses += amount;
+        prevByCategory[transaction.category] = (prevByCategory[transaction.category] || 0) + amount;
       }
     }
   }
 
   const savingsRate = monthIncome > 0 ? (monthIncome - monthExpenses) / monthIncome : 0;
-
   return {
     netWorth,
     availableCash,
@@ -148,6 +194,7 @@ export function computeMetrics(state: FinanceState): FinanceMetrics {
     prevExpenses,
     byCategory,
     prevByCategory,
+    missingFxCurrencies: Array.from(missingFx).sort(),
   };
 }
 
