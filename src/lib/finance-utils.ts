@@ -406,6 +406,7 @@ export interface InvestmentSummary {
   weightedAvgReturn: number; // percent
   projected: { years: number; value: number }[];
   byInstitutionType: { name: string; value: number }[];
+  missingFxCurrencies: string[];
 }
 
 const INSTITUTION_LABELS: Record<InstitutionType, string> = {
@@ -423,33 +424,50 @@ export function institutionLabel(t?: InstitutionType) {
 }
 
 export function computeInvestmentSummary(state: FinanceState): InvestmentSummary {
-  const accounts = state.accounts.filter((a) => a.type === "investment");
-  const totalInvested = accounts.reduce((s, a) => s + a.balance, 0);
-  const weightedAvgReturn =
-    totalInvested > 0
-      ? accounts.reduce((s, a) => s + a.balance * (a.expectedAnnualReturn || 0), 0) / totalInvested
-      : 0;
+  const accounts = state.accounts.filter((account) => account.type === "investment");
+  const missingFx = new Set<string>();
+  const converted = accounts.map((account) => {
+    const value = convertToBase(account.balance, account.currency, state.profile);
+    if (value === null) missingFx.add(account.currency);
+    return { account, baseValue: value ?? 0 };
+  });
+  const totalInvested = converted.reduce((sum, item) => sum + item.baseValue, 0);
+  const weightedAvgReturn = totalInvested > 0
+    ? converted.reduce((sum, item) => sum + item.baseValue * (item.account.expectedAnnualReturn || 0), 0) / totalInvested
+    : 0;
 
   const horizons = [1, 5, 10];
   const projected = horizons.map((years) => ({
     years,
-    value: accounts.reduce(
-      (s, a) =>
-        s + futureValue(a.balance, a.expectedAnnualReturn || 0, years, a.compoundingFrequency),
-      0,
-    ),
+    value: converted.reduce((sum, item) => {
+      const future = futureValue(
+        item.account.balance,
+        item.account.expectedAnnualReturn || 0,
+        years,
+        item.account.compoundingFrequency,
+      );
+      const convertedFuture = convertToBase(future, item.account.currency, state.profile);
+      return sum + (convertedFuture ?? 0);
+    }, 0),
   }));
 
   const byType = new Map<string, number>();
-  for (const a of accounts) {
-    const label = institutionLabel(a.institutionType);
-    byType.set(label, (byType.get(label) || 0) + a.balance);
+  for (const item of converted) {
+    const label = institutionLabel(item.account.institutionType);
+    byType.set(label, (byType.get(label) || 0) + item.baseValue);
   }
   const byInstitutionType = Array.from(byType.entries())
     .map(([name, value]) => ({ name, value }))
-    .sort((a, b) => b.value - a.value);
+    .sort((left, right) => right.value - left.value);
 
-  return { accounts, totalInvested, weightedAvgReturn, projected, byInstitutionType };
+  return {
+    accounts,
+    totalInvested,
+    weightedAvgReturn,
+    projected,
+    byInstitutionType,
+    missingFxCurrencies: Array.from(missingFx).sort(),
+  };
 }
 
 // ─── Income Pipeline ───────────────────────────────────────────────────
@@ -472,7 +490,7 @@ export function computePipelineMetrics(state: FinanceState): PipelineMetrics {
         o.status === "negotiating" ||
         o.status === "confirmed",
     )
-    .reduce((s, o) => s + o.amount, 0);
+    .reduce((s, o) => s + o.amount * Math.max(0, Math.min(100, o.probability)) / 100, 0);
   const confirmed = opps.filter((o) => o.status === "confirmed").reduce((s, o) => s + o.amount, 0);
   const collected = opps.filter((o) => o.status === "paid").reduce((s, o) => s + o.amount, 0);
   const lost = opps.filter((o) => o.status === "cancelled").reduce((s, o) => s + o.amount, 0);
