@@ -95,6 +95,39 @@ export function isFinancialGoal(goal: Goal): boolean {
   return goal.kind !== "personal";
 }
 
+export interface ReviewFinanceSnapshot {
+  weekStart: string;
+  weekEnd: string;
+  income: number;
+  expenses: number;
+  net: number;
+  topCategory?: string;
+  txCount: number;
+  missingFxCurrencies: string[];
+}
+
+export interface ReviewExecutionSnapshot {
+  weekStart: string;
+  weekEnd: string;
+  plannedTasks: number;
+  completedTasks: number;
+  tasksCompletedDuringWeek: number;
+  overdueTasks: number;
+  taskCompletionRate: number;
+  routinesScheduled: number;
+  routinesCompleted: number;
+  routinesSkipped: number;
+  routinesMissed: number;
+  routineCompletionRate: number;
+  challengeCheckIns: number;
+  challengeCompletedDays: number;
+  challengePartialDays: number;
+  challengeMissedDays: number;
+  growthMilestonesCompleted: number;
+  goalProgressUpdates: number;
+  goalProgressChanges: { goalId: string; name: string; previousProgress: number; currentProgress: number; delta: number }[];
+}
+
 export interface Review {
   id: string;
   weekOf: string; // ISO date (Monday)
@@ -103,6 +136,9 @@ export interface Review {
   learned: string;
   focus: string;
   createdAt: string;
+  /** Frozen metrics at the time the review was saved, so later edits do not rewrite history. */
+  financeSnapshot?: ReviewFinanceSnapshot;
+  executionSnapshot?: ReviewExecutionSnapshot;
 }
 
 export type DecisionOutcome = "good" | "mixed" | "bad";
