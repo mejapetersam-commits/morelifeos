@@ -129,8 +129,9 @@ function weekStart(day: number): number {
 
 function isScheduledDay(routine: Routine, dayNumber: number): boolean {
   const weekday = new Date(dayNumber * 86_400_000).getUTCDay();
-  if (routine.daysOfWeek?.length) return routine.daysOfWeek.includes(weekday);
-  if (routine.cadence.toLowerCase() === "weekdays") return weekday >= 1 && weekday <= 5;
+  const cadence = routine.cadence.toLowerCase();
+  if (cadence === "custom") return routine.daysOfWeek?.includes(weekday) ?? false;
+  if (cadence === "weekdays") return weekday >= 1 && weekday <= 5;
   return true;
 }
 
@@ -141,7 +142,7 @@ export function isRoutineDueOnDate(
 ): boolean {
   const day = dateNumber(date);
   if (!Number.isFinite(day)) return false;
-  if (routine.daysOfWeek?.length || routine.cadence.toLowerCase() === "weekdays") {
+  if (routine.cadence.toLowerCase() === "custom" || routine.cadence.toLowerCase() === "weekdays") {
     return isScheduledDay(routine, day);
   }
   if (routine.cadence.toLowerCase() === "weekly") {
