@@ -884,6 +884,7 @@ export interface SafeToSpendResult {
   goalReserve: number;
   safeToSpend: number;
   windowDays: number;
+  missingFxCurrencies: string[];
 }
 
 function monthsUntil(deadline: string, now: Date): number | null {
@@ -910,13 +911,23 @@ export function computeSafeToSpend(
   const now = new Date();
   const windowEnd = new Date(now.getTime() + windowDays * 24 * 60 * 60 * 1000);
 
+  const missingFx = new Set<string>();
   const upcomingBills = state.recurring
     .filter((r) => r.active && r.type === "expense")
     .filter((r) => {
       const due = new Date(r.nextDate);
       return due >= now && due <= windowEnd;
     })
-    .reduce((s, r) => s + r.amount, 0);
+    .reduce((sum, recurring) => {
+      const account = state.accounts.find((item) => item.id === recurring.accountId);
+      const currency = account?.currency ?? state.profile.currency;
+      const converted = convertToBase(recurring.amount, currency, state.profile);
+      if (converted === null) {
+        missingFx.add(currency);
+        return sum;
+      }
+      return sum + converted;
+    }, 0);
 
   const goalReserve = state.goals.filter(isFinancialGoal).reduce((s, g) => {
     const remaining = Math.max(0, g.target - g.saved);
@@ -928,7 +939,7 @@ export function computeSafeToSpend(
 
   const safeToSpend = liquidBalance - upcomingBills - goalReserve;
 
-  return { liquidBalance, upcomingBills, goalReserve, safeToSpend, windowDays };
+  return { liquidBalance, upcomingBills, goalReserve, safeToSpend, windowDays, missingFxCurrencies: Array.from(missingFx).sort() };
 }
 
 // ─── Weekly review context ─────────────────────────────────────────────
@@ -940,6 +951,7 @@ export interface WeekSummary {
   topCategory: string | null;
   topCategoryAmount: number;
   txCount: number;
+  missingFxCurrencies: string[];
 }
 
 /** What actually happened in the 7 days starting at weekStart — the data context a review should be reflecting on, not a blank page. */
@@ -955,13 +967,23 @@ export function computeWeekSummary(state: FinanceState, weekStart: Date): WeekSu
     return d >= start && d < end;
   });
 
-  const income = txs.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
-  const expenses = txs.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
+  const missingFx = new Set<string>();
+  const converted = txs.map((transaction) => {
+    const amount = transactionToBase(state, transaction);
+    if (amount === null) {
+      const account = state.accounts.find((item) => item.id === transaction.accountId);
+      if (account) missingFx.add(account.currency);
+    }
+    return { transaction, amount: amount ?? 0 };
+  });
+  const income = converted.filter((item) => item.transaction.type === "income").reduce((sum, item) => sum + item.amount, 0);
+  const expenses = converted.filter((item) => item.transaction.type === "expense").reduce((sum, item) => sum + item.amount, 0);
 
   const byCategory = new Map<string, number>();
-  for (const t of txs) {
-    if (t.type !== "expense") continue;
-    byCategory.set(t.category, (byCategory.get(t.category) || 0) + t.amount);
+  for (const item of converted) {
+    if (item.transaction.type !== "expense") continue;
+    const category = item.transaction.category;
+    byCategory.set(category, (byCategory.get(category) || 0) + item.amount);
   }
   let topCategory: string | null = null;
   let topCategoryAmount = 0;
@@ -979,5 +1001,6 @@ export function computeWeekSummary(state: FinanceState, weekStart: Date): WeekSu
     topCategory,
     topCategoryAmount,
     txCount: txs.length,
+    missingFxCurrencies: Array.from(missingFx).sort(),
   };
 }
