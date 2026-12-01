@@ -85,6 +85,16 @@ describe("mergeStates — regression test for the goals-not-saving bug", () => {
     expect(merged.goals.some((g) => g.id === "just-added")).toBe(true);
   });
 
+  it("merges itemised debt records from both devices", () => {
+    const local = makeState({
+      debts: [{ id: "local-debt", name: "Card", type: "credit_card", balance: 1_000, currency: "KSh", annualInterestRate: 18, minimumPayment: 100, createdAt: "", updatedAt: "" }],
+    });
+    const cloud = makeState({
+      debts: [{ id: "cloud-debt", name: "Loan", type: "loan", balance: 5_000, currency: "KSh", annualInterestRate: 12, minimumPayment: 250, createdAt: "", updatedAt: "" }],
+    });
+    expect(mergeStates(local, cloud).debts?.map((debt) => debt.id).sort()).toEqual(["cloud-debt", "local-debt"]);
+  });
+
   it("merges routine and challenge check-ins by their natural date keys across devices", () => {
     const localPersonal = createDefaultPersonalOS();
     localPersonal.updatedAt = "2026-12-02T10:00:00.000Z";
