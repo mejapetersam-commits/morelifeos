@@ -296,8 +296,10 @@ function processDueRecurring(state: FinanceState): FinanceState {
         date: next,
         description: rule.description ? `${rule.description} (auto)` : undefined,
       };
-      accounts = applyTxToAccounts(accounts, tx);
-      newTxs.push(tx);
+      const prepared = prepareTransaction({ ...state, accounts }, tx);
+      if (!prepared) break;
+      accounts = applyTxToAccounts(accounts, prepared);
+      newTxs.push(prepared);
       next = advance({ ...rule, nextDate: next });
       guard++;
     }
