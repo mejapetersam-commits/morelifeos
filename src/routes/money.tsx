@@ -569,7 +569,9 @@ function ExchangeRatesDialog({
     if (next) setDraft(Object.fromEntries(currencies.map((code) => [code, currentRates[code] ? String(currentRates[code]) : ""])));
     setOpen(next);
   };
+  const canSave = currencies.every((code) => Number.isFinite(Number(draft[code])) && Number(draft[code]) > 0);
   const save = () => {
+    if (!canSave) return;
     const rates: Record<string, number> = { [baseCurrency]: 1 };
     for (const code of currencies) {
       const rate = Number(draft[code]);
@@ -595,7 +597,7 @@ function ExchangeRatesDialog({
               </div>
             </div>
           ))}
-          <Button onClick={save} className="w-full">Save rates</Button>
+          <Button onClick={save} disabled={!canSave} className="w-full">Save rates</Button>
         </div>
       </DialogContent>
     </Dialog>
@@ -740,11 +742,12 @@ function EditAccountDialog({
             </Select>
           </div>
           <div className="space-y-1.5">
-          <div className="space-y-1.5">
             <Label htmlFor={uid + "-currency"}>Currency code</Label>
             <Input id={uid + "-currency"} value={currency} onChange={(event) => setCurrency(event.target.value)} disabled={currencyLocked} />
             {currencyLocked && <p className="text-xs text-muted-foreground">Currency is locked after transactions exist to protect historical values. Create a new account if the currency needs to change.</p>}
           </div>
+          </div>
+          <div className="space-y-1.5">
             <Label htmlFor={`${uid}-balance`}>Balance</Label>
             <Input
               id={`${uid}-balance`}
