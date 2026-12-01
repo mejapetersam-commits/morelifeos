@@ -195,7 +195,7 @@ function Plan() {
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-2xl border border-border bg-surface-elevated p-5 shadow-soft">
           <div className="flex items-center gap-2 font-semibold"><CheckSquare className="h-4 w-4 text-emerald" /> Tasks</div>
-          <p className="mt-1 text-xs text-muted-foreground">Add, edit and complete your actions. Saved on this device.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Add, edit and complete your actions. Saved to your account when signed in.</p>
           <div className="mt-4 flex gap-2"><input className="min-w-0 flex-1 rounded-xl border border-input bg-background px-3 py-2 text-sm" placeholder="Add a task…" value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addTask()} /><button onClick={addTask} className="rounded-xl bg-emerald px-3 text-white"><Plus className="h-4 w-4" /></button></div>
           <div className="mt-3 space-y-2">
             {data.tasks.map((task) => <div key={task.id} className="flex items-center gap-2 rounded-xl bg-background p-2.5"><input type="checkbox" checked={task.done} onChange={(e) => update({ tasks: data.tasks.map((t) => t.id === task.id ? { ...t, done: e.target.checked } : t) })} /><input aria-label="Edit task" className={`min-w-0 flex-1 bg-transparent text-sm outline-none ${task.done ? "text-muted-foreground line-through" : ""}`} value={task.title} onChange={(e) => update({ tasks: data.tasks.map((t) => t.id === task.id ? { ...t, title: e.target.value } : t) })} /><button aria-label="Delete task" onClick={() => update({ tasks: data.tasks.filter((t) => t.id !== task.id) })} className="text-muted-foreground hover:text-coral"><Trash2 className="h-4 w-4" /></button></div>)}
@@ -234,7 +234,7 @@ function Plan() {
           <p className="mt-2 text-[11px] text-muted-foreground">Activation saves your configuration. Daily check ins, streak calculations, missed day rules and completion evidence are not yet implemented. This setup does not claim progress.</p>
         </section>
       </div>
-      <p className="mt-5 text-xs text-muted-foreground">Your Plan changes are saved automatically in this browser. Calendar events are not duplicated here.</p>
+      <p className="mt-5 text-xs text-muted-foreground">Plan data is saved with your account when signed in and retained locally when offline. Calendar events are not duplicated here.</p>
     </AppShell>
   );
 }
