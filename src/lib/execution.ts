@@ -109,7 +109,7 @@ export function calculateChallengeStats(
     if (records.get(date)?.status === "completed") {
       runningStreak += 1;
       longestStreak = Math.max(longestStreak, runningStreak);
-    } else if (rule === "allow_one_recovery" && date < effectiveToday && longestRecoveryUsed < allowedRecoveryDays) {
+    } else if (rule === "allow_one_recovery" && date < today && longestRecoveryUsed < allowedRecoveryDays) {
       longestRecoveryUsed += 1;
     } else {
       runningStreak = 0;
