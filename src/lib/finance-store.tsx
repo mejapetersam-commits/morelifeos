@@ -186,6 +186,9 @@ interface Ctx {
   addDecision: (d: Omit<Decision, "id" | "createdAt">) => void;
   recordDecisionOutcome: (id: string, outcome: DecisionOutcome, note?: string) => void;
   removeDecision: (id: string) => void;
+  addDebt: (debt: Omit<Debt, "id" | "createdAt" | "updatedAt">) => void;
+  updateDebt: (id: string, patch: Partial<Debt>) => void;
+  removeDebt: (id: string) => void;
   /** Assigns (does NOT move) money from an account to a goal. amount <= 0 removes the allocation. Rejects over-allocation. */
   setAllocation: (goalId: string, accountId: string, amount: number) => void;
   removeAllocation: (id: string) => void;
