@@ -61,6 +61,7 @@ function InboxPage() {
                 onRemove={() => removeInboxItem(item.id)}
                 accounts={state.accounts}
                 currency={state.profile.currency}
+                goals={state.goals}
                 onConvertTask={(task) => convertInboxItemToTask(item.id, task)}
                 onConvertGoal={(goal) => convertInboxItemToGoal(item.id, goal)}
                 onConvertExpense={(transaction) => convertInboxItemToExpense(item.id, transaction)}
@@ -84,6 +85,7 @@ function InboxPage() {
                 onRemove={() => removeInboxItem(item.id)}
                 accounts={state.accounts}
                 currency={state.profile.currency}
+                goals={state.goals}
               />
             ))}
           </div>
@@ -93,14 +95,15 @@ function InboxPage() {
   );
 }
 
-function ConvertTaskDialog({ item, onConvert }: { item: InboxItem; onConvert: (task: Omit<PlanTask, "id">) => void }) {
+function ConvertTaskDialog({ item, goals, onConvert }: { item: InboxItem; goals: Goal[]; onConvert: (task: Omit<PlanTask, "id">) => void }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState(item.content);
   const [dueDate, setDueDate] = useState(getDateKey());
   const [priority, setPriority] = useState<PlanTask["priority"]>("Normal");
+  const [goalId, setGoalId] = useState("");
   const submit = () => {
     if (!title.trim() || !dueDate) return;
-    onConvert({ title: title.trim(), dueDate, priority, done: false, status: "open", description: item.content });
+    onConvert({ title: title.trim(), dueDate, priority, done: false, status: "open", description: item.content, goalId: goalId || undefined });
     setOpen(false);
   };
   return (
@@ -114,6 +117,7 @@ function ConvertTaskDialog({ item, onConvert }: { item: InboxItem; onConvert: (t
             <div className="space-y-1.5"><Label htmlFor={"capture-task-date-" + item.id}>Due date</Label><Input id={"capture-task-date-" + item.id} type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></div>
             <div className="space-y-1.5"><Label>Priority</Label><Select value={priority} onValueChange={(value) => setPriority(value as PlanTask["priority"])}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Low">Low</SelectItem><SelectItem value="Normal">Normal</SelectItem><SelectItem value="High">High</SelectItem></SelectContent></Select></div>
           </div>
+          {goals.filter((goal) => goal.status !== "Archived" && goal.status !== "Completed").length > 0 && <div className="space-y-1.5"><Label>Related goal (optional)</Label><Select value={goalId || "none"} onValueChange={(value) => setGoalId(value === "none" ? "" : value)}><SelectTrigger><SelectValue placeholder="No goal linked" /></SelectTrigger><SelectContent><SelectItem value="none">No goal linked</SelectItem>{goals.filter((goal) => goal.status !== "Archived" && goal.status !== "Completed").map((goal) => <SelectItem key={goal.id} value={goal.id}>{goal.name}</SelectItem>)}</SelectContent></Select></div>}
           <p className="text-xs text-muted-foreground">The original capture is preserved in the archived inbox with a link to this task.</p>
           <Button className="w-full" onClick={submit} disabled={!title.trim() || !dueDate}>Create task</Button>
         </div>
@@ -205,6 +209,7 @@ function InboxRow({
   onRemove: () => void;
   accounts: Account[];
   currency: string;
+  goals: Goal[];
   onConvertTask?: (task: Omit<PlanTask, "id">) => void;
   onConvertGoal?: (goal: Omit<Goal, "id" | "createdAt">) => void;
   onConvertExpense?: (transaction: Omit<Transaction, "id">) => void;
@@ -276,7 +281,7 @@ function InboxRow({
             </Link>
           )}
           {item.type === "expense" && onConvertExpense && <ConvertExpenseDialog item={item} accounts={accounts} currency={currency} onConvert={onConvertExpense} />}
-          {item.type !== "expense" && onConvertTask && <ConvertTaskDialog item={item} onConvert={onConvertTask} />}
+          {item.type !== "expense" && onConvertTask && <ConvertTaskDialog item={item} goals={goals} onConvert={onConvertTask} />}
           {(item.type === "goal" || item.type === "idea") && onConvertGoal && <ConvertGoalDialog item={item} onConvert={onConvertGoal} />}
         </div>
       )}
