@@ -1,4 +1,4 @@
-import type { ChallengeCheckIn, MissedDayRule, RoutineCheckIn } from "./personal-os-types";
+import type { ChallengeCheckIn, MissedDayRule, Routine, RoutineCheckIn } from "./personal-os-types";
 
 export function getDateKey(date = new Date(), timeZone = "Africa/Nairobi"): string {
   try {
@@ -122,18 +122,97 @@ export function calculateChallengeStats(
   };
 }
 
+function weekStart(day: number): number {
+  const weekday = new Date(day * 86_400_000).getUTCDay();
+  return day - ((weekday + 6) % 7);
+}
+
+function isScheduledDay(routine: Routine, dayNumber: number): boolean {
+  const weekday = new Date(dayNumber * 86_400_000).getUTCDay();
+  if (routine.daysOfWeek?.length) return routine.daysOfWeek.includes(weekday);
+  if (routine.cadence.toLowerCase() === "weekdays") return weekday >= 1 && weekday <= 5;
+  return true;
+}
+
+export function isRoutineDueOnDate(
+  routine: Routine,
+  date: string,
+  checkIns: RoutineCheckIn[],
+): boolean {
+  const day = dateNumber(date);
+  if (!Number.isFinite(day)) return false;
+  if (routine.daysOfWeek?.length || routine.cadence.toLowerCase() === "weekdays") {
+    return isScheduledDay(routine, day);
+  }
+  if (routine.cadence.toLowerCase() === "weekly") {
+    const start = weekStart(day);
+    return !checkIns.some((item) =>
+      item.routineId === routine.id &&
+      item.status === "completed" &&
+      dateNumber(item.date) >= start &&
+      dateNumber(item.date) <= start + 6,
+    );
+  }
+  return true;
+}
+
 export function calculateRoutineStreak(
   checkIns: RoutineCheckIn[],
-  routineId: string,
+  routine: Routine,
   today: string,
 ): number {
   const records = new Map(
-    checkIns.filter((item) => item.routineId === routineId).map((item) => [item.date, item.status]),
+    checkIns.filter((item) => item.routineId === routine.id).map((item) => [item.date, item.status]),
   );
   let cursor = dateNumber(today);
+  if (routine.cadence.toLowerCase() === "weekly" && !checkIns.some((item) =>
+    item.routineId === routine.id &&
+    item.status === "completed" &&
+    dateNumber(item.date) >= weekStart(cursor) &&
+    dateNumber(item.date) <= weekStart(cursor) + 6,
+  )) {
+    cursor = weekStart(cursor) - 1;
+    let weeklyStreak = 0;
+    while (cursor >= 0) {
+      const start = weekStart(cursor);
+      const completedThisWeek = checkIns.some((item) =>
+        item.routineId === routine.id &&
+        item.status === "completed" &&
+        dateNumber(item.date) >= start &&
+        dateNumber(item.date) <= start + 6,
+      );
+      if (!completedThisWeek) break;
+      weeklyStreak += 1;
+      cursor = start - 1;
+    }
+    return weeklyStreak;
+  }
+
+  if (routine.cadence.toLowerCase() === "weekly") {
+    let weeklyStreak = 0;
+    let start = weekStart(cursor);
+    while (start >= 0) {
+      const completedThisWeek = checkIns.some((item) =>
+        item.routineId === routine.id &&
+        item.status === "completed" &&
+        dateNumber(item.date) >= start &&
+        dateNumber(item.date) <= start + 6,
+      );
+      if (!completedThisWeek) break;
+      weeklyStreak += 1;
+      start -= 7;
+    }
+    return weeklyStreak;
+  }
+
   if (records.get(today) !== "completed") cursor -= 1;
   let streak = 0;
-  while (cursor >= 0 && records.get(keyFromDateNumber(cursor)) === "completed") {
+  while (cursor >= 0) {
+    if (!isScheduledDay(routine, cursor)) {
+      cursor -= 1;
+      continue;
+    }
+    if (records.get(keyFromDateNumber(cursor)) !== "completed") break;
     streak += 1;
     cursor -= 1;
   }
