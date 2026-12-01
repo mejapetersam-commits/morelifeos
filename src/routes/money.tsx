@@ -14,6 +14,7 @@ import type {
   RecurringTransaction,
   Transaction,
   TxType,
+  ExchangeRateSet,
 } from "@/lib/finance-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,6 +67,7 @@ const categories = [
 function Money() {
   const {
     state,
+    setProfile,
     addAccountWithOpeningBalance,
     recordOpeningBalance,
     updateAccount,
@@ -81,6 +83,7 @@ function Money() {
   } = useFinance();
   const currency = state.profile.currency;
   const m = computeMetrics(state);
+  const foreignCurrencies = Array.from(new Set(state.accounts.map((account) => account.currency).filter((value) => value && value !== currency))).sort();
 
   // Transaction search/filter
   const [search, setSearch] = useState("");
