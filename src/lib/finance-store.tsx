@@ -720,7 +720,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       resetFinancialData: () =>
         setState((s) => ({
           ...defaultState,
-          // Financial resets must not erase planning or growth records.
+          // Financial resets must not erase personal goals or planning/growth records.
+          goals: s.goals.filter((goal) => goal.kind === "personal"),
           personalOS: s.personalOS ?? createDefaultPersonalOS(),
           // Keep the display currency so a reset app isn't suddenly foreign.
           profile: { ...defaultProfile, currency: s.profile.currency },
