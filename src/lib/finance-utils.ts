@@ -146,9 +146,10 @@ export function computeMetrics(state: FinanceState): FinanceMetrics {
     if (value === null) missingFx.add(account.currency);
     return value ?? 0;
   };
-  const availableCash = state.accounts
-    .filter((account) => account.type !== "investment")
-    .reduce((sum, account) => sum + accountValue(account), 0);
+  const cashAccounts = state.accounts.filter((account) => account.type !== "investment");
+  const availableCash = cashAccounts.length > 0
+    ? cashAccounts.reduce((sum, account) => sum + accountValue(account), 0)
+    : state.profile.savings;
   const invest = state.accounts
     .filter((account) => account.type === "investment")
     .reduce((sum, account) => sum + accountValue(account), 0);
