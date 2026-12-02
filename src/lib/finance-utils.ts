@@ -612,6 +612,17 @@ export function calculateDebtPayoffPlan(
     };
   }).filter((debt) => debt.balance > 0);
   const schedule: DebtPayoffPlan["schedule"] = [];
+  if (missingFx.size > 0) {
+    return {
+      strategy,
+      monthsToPayoff: null,
+      payoffDate: null,
+      totalInterest: 0,
+      totalPaid: 0,
+      schedule,
+      missingFxCurrencies: Array.from(missingFx).sort(),
+    };
+  }
   let totalInterest = 0;
   let totalPaid = 0;
   let monthsToPayoff: number | null = balances.length === 0 && missingFx.size === 0 ? 0 : null;
@@ -625,6 +636,7 @@ export function calculateDebtPayoffPlan(
     const openingBalance = balances.reduce((sum, debt) => sum + debt.balance, 0);
     let monthInterest = 0;
     let monthPaid = 0;
+    let rolledOverMinimum = 0;
     for (const debt of balances) {
       const interest = debt.balance * (debt.annualInterestRate / 1200);
       debt.balance += interest;
@@ -632,11 +644,13 @@ export function calculateDebtPayoffPlan(
       totalInterest += interest;
       const payment = Math.min(debt.balance, debt.minimum);
       debt.balance -= payment;
+      rolledOverMinimum += debt.minimum - payment;
       monthPaid += payment;
       totalPaid += payment;
     }
 
-    let extraRemaining = extra;
+    // Keep the total monthly debt budget constant as individual debts are cleared.
+    let extraRemaining = extra + rolledOverMinimum;
     const priority = balances.filter((debt) => debt.balance > 0.01).sort((left, right) =>
       strategy === "snowball"
         ? left.balance - right.balance
