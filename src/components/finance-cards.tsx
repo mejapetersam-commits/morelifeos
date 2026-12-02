@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { ResponsiveContainer, AreaChart, Area } from "recharts";
 import type { Insight } from "@/lib/finance-utils";
@@ -346,7 +346,7 @@ export function InsightCard({
         ))}
       </div>
       <p className="mt-4 text-[11px] italic text-muted-foreground">
-        FinanceOS observes and explains. You decide.
+        MoreLifeOS observes and explains. You decide.
       </p>
     </div>
   );
