@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { mergeById, mergeStates } from "./finance-store";
 import type { FinanceState, Goal } from "./finance-types";
+import { createDefaultPersonalOS } from "./personal-os-types";
 
 function makeGoal(overrides: Partial<Goal> = {}): Goal {
   return {
@@ -84,6 +85,41 @@ describe("mergeStates — regression test for the goals-not-saving bug", () => {
     expect(merged.goals.some((g) => g.id === "just-added")).toBe(true);
   });
 
+  it("merges routine and challenge check-ins by their natural date keys across devices", () => {
+    const localPersonal = createDefaultPersonalOS();
+    localPersonal.updatedAt = "2026-12-02T10:00:00.000Z";
+    localPersonal.routineCheckIns = [
+      { id: "local-routine", routineId: "walk", date: "2026-12-01", status: "completed" },
+      { id: "local-routine-2", routineId: "walk", date: "2026-12-02", status: "completed" },
+    ];
+    localPersonal.challenge.checkIns = [
+      { id: "local-challenge", date: "2026-12-01", commitmentIds: ["walk"], status: "completed", createdAt: "2026-12-01T10:00:00.000Z" },
+    ];
+
+    const cloudPersonal = createDefaultPersonalOS();
+    cloudPersonal.updatedAt = "2026-12-01T10:00:00.000Z";
+    cloudPersonal.routineCheckIns = [
+      { id: "cloud-routine", routineId: "walk", date: "2026-12-01", status: "missed" },
+      { id: "cloud-routine-3", routineId: "walk", date: "2026-12-03", status: "completed" },
+    ];
+    cloudPersonal.challenge.checkIns = [
+      { id: "cloud-challenge", date: "2026-12-01", commitmentIds: [], status: "missed", createdAt: "2026-12-01T11:00:00.000Z" },
+      { id: "cloud-challenge-2", date: "2026-12-02", commitmentIds: ["walk"], status: "completed", createdAt: "2026-12-02T10:00:00.000Z" },
+    ];
+
+    const merged = mergeStates(
+      makeState({ personalOS: localPersonal }),
+      makeState({ personalOS: cloudPersonal }),
+    );
+    const personal = merged.personalOS!;
+
+    expect(personal.routineCheckIns).toHaveLength(3);
+    expect(personal.routineCheckIns.find((item) => item.date === "2026-12-01")?.status).toBe("completed");
+    expect(personal.routineCheckIns.some((item) => item.date === "2026-12-03")).toBe(true);
+    expect(personal.challenge.checkIns).toHaveLength(2);
+    expect(personal.challenge.checkIns.find((item) => item.date === "2026-12-01")?.status).toBe("completed");
+    expect(personal.challenge.checkIns.some((item) => item.date === "2026-12-02")).toBe(true);
+  });
   it("keeps the local profile rather than the cloud's, since the user is actively looking at it", () => {
     const local = makeState({ profile: { ...makeState().profile, monthlyIncome: 5000 } });
     const cloud = makeState({ profile: { ...makeState().profile, monthlyIncome: 1000 } });

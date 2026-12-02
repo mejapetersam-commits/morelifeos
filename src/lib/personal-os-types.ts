@@ -1,13 +1,74 @@
-export type PlanTask = { id: string; title: string; dueDate: string; priority: "Low" | "Normal" | "High"; done: boolean };
-export type Routine = { id: string; title: string; cadence: string; time: string };
+export type TaskPriority = "Low" | "Normal" | "High";
+export type TaskStatus = "open" | "in_progress" | "completed" | "cancelled";
+export type RoutineCheckInStatus = "completed" | "skipped" | "missed";
+export type ChallengeCheckInStatus = "completed" | "partial" | "missed";
+export type MissedDayRule = "break_streak" | "allow_one_recovery" | "restart";
+
+export type PlanTask = {
+  id: string;
+  title: string;
+  dueDate: string;
+  priority: TaskPriority;
+  done: boolean;
+  description?: string;
+  goalId?: string;
+  projectId?: string;
+  status?: TaskStatus;
+  createdAt?: string;
+  completedAt?: string;
+  deferredUntil?: string;
+};
+
+export type Routine = {
+  id: string;
+  title: string;
+  cadence: string;
+  time: string;
+  daysOfWeek?: number[];
+  active?: boolean;
+  goalId?: string;
+  createdAt?: string;
+};
+
+export type RoutineCheckIn = {
+  id: string;
+  routineId: string;
+  date: string;
+  status: RoutineCheckInStatus;
+  note?: string;
+  completedAt?: string;
+};
+
 export type Commitment = { id: string; title: string };
+
+export type ChallengeCheckIn = {
+  id: string;
+  date: string;
+  commitmentIds: string[];
+  status: ChallengeCheckInStatus;
+  note?: string;
+  evidence?: string;
+  createdAt: string;
+};
+
 export type GrowthItem = { id: string; title: string; detail: string; status: string; targetDate: string };
 
 export type PersonalOSData = {
   tasks: PlanTask[];
   routines: Routine[];
+  routineCheckIns: RoutineCheckIn[];
   focusTarget: number;
-  challenge: { name: string; duration: number; startDate: string; commitments: Commitment[]; active: boolean };
+  challenge: {
+    name: string;
+    duration: number;
+    startDate: string;
+    commitments: Commitment[];
+    active: boolean;
+    checkIns: ChallengeCheckIn[];
+    missedDayRule: MissedDayRule;
+    recoveryDaysAllowed: number;
+    completedAt?: string;
+  };
   calendar: { embedUrl: string; label: string; timezone: string };
   growth: { goals: GrowthItem[]; learning: GrowthItem[]; skills: GrowthItem[]; projects: GrowthItem[]; milestones: GrowthItem[] };
   ai: { provider: string };
@@ -23,9 +84,23 @@ export function createDefaultPersonalOS(): PersonalOSData {
   return {
     tasks: [],
     routines: [],
+    routineCheckIns: [],
     focusTarget: 2,
-    challenge: { name: "Consistency Challenge", duration: 30, startDate: new Date().toISOString().slice(0, 10), commitments: [], active: false },
-    calendar: { embedUrl: "", label: "My Google Calendar", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Nairobi" },
+    challenge: {
+      name: "Consistency Challenge",
+      duration: 30,
+      startDate: new Date().toISOString().slice(0, 10),
+      commitments: [],
+      active: false,
+      checkIns: [],
+      missedDayRule: "break_streak",
+      recoveryDaysAllowed: 1,
+    },
+    calendar: {
+      embedUrl: "",
+      label: "My Google Calendar",
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Nairobi",
+    },
     growth: { goals: [], learning: [], skills: [], projects: [], milestones: [] },
     ai: { provider: "openai" },
   };
@@ -35,6 +110,13 @@ function mergeByIdPreferPrimary<T extends { id: string }>(primary: T[], secondar
   const items = new Map<string, T>();
   for (const item of secondary) items.set(item.id, item);
   for (const item of primary) items.set(item.id, item);
+  return Array.from(items.values());
+}
+
+function mergeByKeyPreferPrimary<T>(primary: T[], secondary: T[], key: (item: T) => string): T[] {
+  const items = new Map<string, T>();
+  for (const item of secondary) items.set(key(item), item);
+  for (const item of primary) items.set(key(item), item);
   return Array.from(items.values());
 }
 
@@ -48,7 +130,12 @@ export function mergeLegacyPersonalOS(current: PersonalOSData, legacy: Partial<P
   const old = {
     ...defaults,
     ...legacy,
-    challenge: { ...defaults.challenge, ...legacy.challenge },
+    challenge: {
+      ...defaults.challenge,
+      ...legacy.challenge,
+      commitments: legacy.challenge?.commitments ?? defaults.challenge.commitments,
+      checkIns: legacy.challenge?.checkIns ?? defaults.challenge.checkIns,
+    },
     calendar: { ...defaults.calendar, ...legacy.calendar },
     growth: { ...defaults.growth, ...legacy.growth },
     ai: { ...defaults.ai, ...legacy.ai },
@@ -59,10 +146,15 @@ export function mergeLegacyPersonalOS(current: PersonalOSData, legacy: Partial<P
     focusTarget: old.focusTarget ?? current.focusTarget,
     tasks: mergeByIdPreferPrimary(current.tasks, old.tasks),
     routines: mergeByIdPreferPrimary(current.routines, old.routines),
+    routineCheckIns: mergeByKeyPreferPrimary(current.routineCheckIns ?? [], old.routineCheckIns ?? [], (item) => `${item.routineId}:${item.date}`),
     challenge: {
       ...current.challenge,
       ...old.challenge,
+      active: Array.isArray(legacy.challenge?.checkIns)
+        ? old.challenge.active
+        : current.challenge.checkIns.length > 0 && current.challenge.active,
       commitments: mergeByIdPreferPrimary(current.challenge.commitments, old.challenge.commitments),
+      checkIns: mergeByKeyPreferPrimary(current.challenge.checkIns ?? [], old.challenge.checkIns ?? [], (item) => item.date),
     },
     calendar: { ...current.calendar, ...old.calendar },
     growth: {

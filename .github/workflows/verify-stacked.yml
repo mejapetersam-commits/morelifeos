@@ -1,0 +1,34 @@
+name: Verify stacked MoreLifeOS branches
+
+on:
+  push:
+    branches:
+      - feature/morelifeos-phase2-execution
+      - feature/morelifeos-phase3-financial-intelligence
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+    branches:
+      - feature/morelifeos-phase2-execution
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+      - name: Production build
+        run: npm run build
+      - name: Type check
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
