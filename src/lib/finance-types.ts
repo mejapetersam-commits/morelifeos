@@ -288,6 +288,16 @@ export interface Allocation {
   updatedAt: string;
 }
 
+export interface NetWorthSnapshot {
+  date: string;
+  netWorth: number;
+  assets: number;
+  liabilities: number;
+  currency: string;
+  missingFxCurrencies: string[];
+  recordedAt: string;
+}
+
 export interface FinanceState {
   profile: Profile;
   accounts: Account[];
@@ -305,4 +315,6 @@ export interface FinanceState {
   personalOS?: PersonalOSData;
   /** Individual liabilities; profile.debt remains the legacy unitemised liability total. */
   debts?: Debt[];
+  /** Daily account-level net-worth snapshots, updated when financial data changes. */
+  netWorthSnapshots?: NetWorthSnapshot[];
 }
