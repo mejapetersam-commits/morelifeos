@@ -127,14 +127,16 @@ function ConvertTaskDialog({ item, goals, onConvert }: { item: InboxItem; goals:
   );
 }
 
-function ConvertGoalDialog({ item, onConvert }: { item: InboxItem; onConvert: (goal: Omit<Goal, "id" | "createdAt">) => void }) {
+function ConvertGoalDialog({ item, currency, onConvert }: { item: InboxItem; currency: string; onConvert: (goal: Omit<Goal, "id" | "createdAt">) => void }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(item.content);
+  const [kind, setKind] = useState<"personal" | "financial">("personal");
   const [category, setCategory] = useState<GoalCategory>("Personal");
+  const [target, setTarget] = useState("");
   const [deadline, setDeadline] = useState("");
   const submit = () => {
-    if (!name.trim()) return;
-    onConvert({ name: name.trim(), kind: "personal", category, description: item.content, target: 0, saved: 0, deadline, status: "Not started", progress: 0 });
+    if (!name.trim() || (kind === "financial" && !(Number(target) > 0))) return;
+    onConvert({ name: name.trim(), kind, category: kind === "financial" ? "Financial" : category, description: item.content, target: kind === "financial" ? Number(target) : 0, saved: 0, deadline, status: "Not started", progress: 0 });
     setOpen(false);
   };
   return (
@@ -144,11 +146,12 @@ function ConvertGoalDialog({ item, onConvert }: { item: InboxItem; onConvert: (g
         <DialogHeader><DialogTitle>Convert capture to a personal goal</DialogTitle></DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5"><Label htmlFor={"capture-goal-name-" + item.id}>Goal name</Label><Input id={"capture-goal-name-" + item.id} value={name} onChange={(event) => setName(event.target.value)} /></div>
+          <div className="space-y-1.5"><Label>Goal type</Label><Select value={kind} onValueChange={(value) => setKind(value as "personal" | "financial")}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="personal">Personal goal</SelectItem><SelectItem value="financial">Financial goal</SelectItem></SelectContent></Select></div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5"><Label>Category</Label><Select value={category} onValueChange={(value) => setCategory(value as GoalCategory)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Personal">Personal</SelectItem><SelectItem value="Career">Career</SelectItem><SelectItem value="Health">Health</SelectItem><SelectItem value="Learning">Learning</SelectItem><SelectItem value="Business">Business</SelectItem><SelectItem value="Custom">Custom</SelectItem></SelectContent></Select></div>
+            {kind === "personal" ? <div className="space-y-1.5"><Label>Category</Label><Select value={category} onValueChange={(value) => setCategory(value as GoalCategory)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Personal">Personal</SelectItem><SelectItem value="Career">Career</SelectItem><SelectItem value="Health">Health</SelectItem><SelectItem value="Learning">Learning</SelectItem><SelectItem value="Business">Business</SelectItem><SelectItem value="Custom">Custom</SelectItem></SelectContent></Select></div> : <div className="space-y-1.5"><Label htmlFor={"capture-goal-target-" + item.id}>Target ({currency})</Label><Input id={"capture-goal-target-" + item.id} type="number" min="1" step="any" value={target} onChange={(event) => setTarget(event.target.value)} /></div>}
             <div className="space-y-1.5"><Label htmlFor={"capture-goal-date-" + item.id}>Target date (optional)</Label><Input id={"capture-goal-date-" + item.id} type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} /></div>
           </div>
-          <Button className="w-full" onClick={submit} disabled={!name.trim()}>Create goal</Button>
+          <Button className="w-full" onClick={submit} disabled={!name.trim() || (kind === "financial" && !(Number(target) > 0))}>Create goal</Button>
         </div>
       </DialogContent>
     </Dialog>
@@ -284,7 +287,7 @@ function InboxRow({
           )}
           {item.type === "expense" && onConvertExpense && <ConvertExpenseDialog item={item} accounts={accounts} currency={currency} onConvert={onConvertExpense} />}
           {item.type !== "expense" && onConvertTask && <ConvertTaskDialog item={item} goals={goals} onConvert={onConvertTask} />}
-          {(item.type === "goal" || item.type === "idea") && onConvertGoal && <ConvertGoalDialog item={item} onConvert={onConvertGoal} />}
+          {(item.type === "goal" || item.type === "idea") && onConvertGoal && <ConvertGoalDialog item={item} currency={currency} onConvert={onConvertGoal} />}
         </div>
       )}
     </div>
