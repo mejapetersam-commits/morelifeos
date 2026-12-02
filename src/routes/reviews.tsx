@@ -172,7 +172,7 @@ function Reviews() {
             <Button size="sm" variant="outline" onClick={createFocusTask} disabled={!personalLoaded || !form.focus.trim()}>Create Plan task</Button>
           </div>
           <div className="mt-6 flex justify-end">
-            <Button onClick={submit} disabled={!personalLoaded} className="bg-ocean text-ocean-foreground hover:bg-ocean/90">
+            <Button onClick={submit} disabled={!personalLoaded} className="bg-primary text-primary-foreground hover:bg-primary/90">
               Save reflection
             </Button>
           </div>
