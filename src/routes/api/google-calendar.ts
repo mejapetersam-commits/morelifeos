@@ -74,7 +74,16 @@ export const Route = createFileRoute("/api/google-calendar")({
         // Settings screen can distinguish missing OAuth credentials from a 401.
         const configured = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
         if (!configured) return Response.json({ configured: false, connected: false });
-        const result = await getGoogleAccount(request);
+        let result: Awaited<ReturnType<typeof getGoogleAccount>>;
+        try {
+          result = await getGoogleAccount(request);
+        } catch (error) {
+          console.error("[google-calendar] Session/account lookup failed", error);
+          return Response.json(
+            { code: "SESSION_LOOKUP_FAILED", message: "The server could not verify the MoreLifeOS session or load the linked Google account." },
+            { status: 500 },
+          );
+        }
         if ("response" in result) return result.response;
         if (!result.googleAccount) return Response.json({ configured: true, connected: false, calendarAccess: false });
         if (!hasCalendarWriteScope(result.googleAccount)) {
