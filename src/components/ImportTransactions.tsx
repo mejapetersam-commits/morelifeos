@@ -65,7 +65,7 @@ export function ImportTransactions({
           <button
             onClick={() => setMode("paste")}
             className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${
-              mode === "paste" ? "bg-ocean text-ocean-foreground" : "text-muted-foreground"
+              mode === "paste" ? "bg-primary text-primary-foreground" : "text-muted-foreground"
             }`}
           >
             <MessageSquareText className="h-3.5 w-3.5" />
@@ -74,7 +74,7 @@ export function ImportTransactions({
           <button
             onClick={() => setMode("csv")}
             className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${
-              mode === "csv" ? "bg-ocean text-ocean-foreground" : "text-muted-foreground"
+              mode === "csv" ? "bg-primary text-primary-foreground" : "text-muted-foreground"
             }`}
           >
             <UploadCloud className="h-3.5 w-3.5" />
@@ -184,7 +184,7 @@ export function ImportTransactions({
             <Button
               onClick={commitImport}
               disabled={rows.filter((r) => r.include).length === 0}
-              className="w-full bg-ocean text-ocean-foreground hover:bg-ocean/90"
+              className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
             >
               Import {rows.filter((r) => r.include).length} transaction
               {rows.filter((r) => r.include).length === 1 ? "" : "s"}
@@ -221,7 +221,7 @@ function PasteMode({ onParsed }: { onParsed: (rows: ParsedImportRow[]) => void }
           onParsed(parsed);
         }}
         disabled={!text.trim()}
-        className="mt-3 bg-ocean text-ocean-foreground hover:bg-ocean/90"
+        className="mt-3 bg-primary text-primary-foreground hover:bg-primary/90"
       >
         Parse messages
       </Button>
@@ -322,7 +322,7 @@ function CsvMode({ onParsed }: { onParsed: (rows: ParsedImportRow[]) => void }) 
                 }
                 onParsed(parsed);
               }}
-              className="flex-1 bg-ocean text-ocean-foreground hover:bg-ocean/90"
+              className="flex-1 bg-primary text-primary-foreground hover:bg-primary/90"
             >
               Parse rows
             </Button>
