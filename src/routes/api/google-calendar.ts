@@ -27,7 +27,7 @@ function hasCalendarWriteScope(googleAccount: typeof account.$inferSelect): bool
 
 async function getAccessToken(headers: Headers, googleAccount: typeof account.$inferSelect) {
   const result = await auth.api.getAccessToken({
-    body: { accountId: googleAccount.id },
+    body: { providerId: "google", accountId: googleAccount.id },
     headers,
   });
   if (!result?.accessToken) throw new Error("Google access expired. Reconnect your account.");
