@@ -194,12 +194,25 @@ function GoogleServicesSection() {
 
   async function refreshStatus() {
     try {
-      const response = await fetch("/api/google-calendar");
+      const response = await fetch("/api/google-calendar", { credentials: "same-origin" });
+      if (response.status === 401) {
+        // The API checks OAuth configuration before checking the session. A 401
+        // therefore confirms the OAuth variables exist in this deployment;
+        // the remaining failure is the MoreLifeOS session.
+        setStatus({
+          configured: true,
+          connected: false,
+          calendarAccess: false,
+          loading: false,
+          error: "MoreLifeOS is not recognizing your current sign-in. Sign in again, then refresh this status.",
+        });
+        return;
+      }
       if (!response.ok) throw new Error("Could not check Google connection.");
       const data = await response.json() as { configured: boolean; connected: boolean; calendarAccess?: boolean };
       setStatus({ ...data, calendarAccess: Boolean(data.calendarAccess), loading: false });
     } catch {
-      setStatus((current) => ({ ...current, loading: false, error: "Could not verify Google connection. Your login may have expired; refresh or sign in again." }));
+      setStatus((current) => ({ ...current, loading: false, error: "Could not reach the Google connection check. Please refresh and try again." }));
     }
   }
 
@@ -254,7 +267,11 @@ function GoogleServicesSection() {
             Read your events, create new ones, update details and reschedule from your Plan workspace.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
-            {!status.connected ? (
+            {status.error ? (
+              <Button size="sm" variant="outline" onClick={() => window.location.assign("/login")}>
+                Sign in to MoreLifeOS
+              </Button>
+            ) : !status.connected ? (
               <Button size="sm" onClick={connectGoogle} disabled={status.loading || !status.configured}>
                 {status.configured ? "Connect Google Calendar" : "OAuth setup required"}
               </Button>
