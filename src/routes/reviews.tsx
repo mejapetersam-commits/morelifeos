@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { toast } from "sonner";
 import { Plus, Trash2, HelpCircle, ThumbsUp, Minus, ThumbsDown } from "lucide-react";
 
 export const Route = createFileRoute("/reviews")({
@@ -44,18 +45,46 @@ const outcomeMeta: Record<DecisionOutcome, { label: string; className: string }>
 
 function Reviews() {
   const { state, addReview, addDecision, recordDecisionOutcome, removeDecision } = useFinance();
-  const { data: personalData, loaded: personalLoaded } = usePersonalOS();
+  const { data: personalData, loaded: personalLoaded, setData: setPersonalData } = usePersonalOS();
   const [form, setForm] = useState({ wentWell: "", challenged: "", learned: "", focus: "" });
   const currency = state.profile.currency;
   const thisWeekStart = mondayOf();
   const thisWeek = computeWeekSummary(state, thisWeekStart);
   const timezone = personalData.calendar.timezone || "Africa/Nairobi";
   const executionThisWeek = computeExecutionWeekSummary(personalData, state.goals, getDateKey(thisWeekStart, timezone), timezone);
+  const nextWeekStart = new Date(thisWeekStart);
+  nextWeekStart.setDate(nextWeekStart.getDate() + 7);
+  const nextWeekDateKey = getDateKey(nextWeekStart, timezone);
 
   const dueDecisions = state.decisions.filter(
     (d) => !d.outcome && new Date(d.followUpDate) <= new Date(),
   );
 
+  const createFocusTask = () => {
+    const title = form.focus.trim();
+    if (!title || !personalLoaded) return;
+    const duplicate = personalData.tasks.some((task) => task.title.trim().toLowerCase() === title.toLowerCase() && task.dueDate === nextWeekDateKey && task.status !== "cancelled");
+    if (duplicate) {
+      toast.info("A task with this focus is already scheduled for next week.");
+      return;
+    }
+    const now = new Date().toISOString();
+    setPersonalData((current) => ({
+      ...current,
+      tasks: [...current.tasks, {
+        id: crypto.randomUUID(),
+        title,
+        dueDate: nextWeekDateKey,
+        priority: "High",
+        done: false,
+        status: "open",
+        description: "Created from the weekly review.",
+        createdAt: now,
+      }],
+      updatedAt: now,
+    }));
+    toast.success("Next-week focus added to Plan.");
+  };
   const submit = () => {
     if (!personalLoaded || !Object.values(form).some((v) => v.trim())) return;
     const weekEndDate = new Date(thisWeekStart);
@@ -137,6 +166,10 @@ function Reviews() {
               value={form.focus}
               onChange={(v) => setForm({ ...form, focus: v })}
             />
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] text-muted-foreground">Turn this focus into a high-priority Plan task due next Monday.</p>
+            <Button size="sm" variant="outline" onClick={createFocusTask} disabled={!personalLoaded || !form.focus.trim()}>Create Plan task</Button>
           </div>
           <div className="mt-6 flex justify-end">
             <Button onClick={submit} disabled={!personalLoaded} className="bg-ocean text-ocean-foreground hover:bg-ocean/90">
