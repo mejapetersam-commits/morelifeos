@@ -545,6 +545,45 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     }
   }, [state, hydrated, storageKey]);
 
+  // Record a daily net-worth point whenever the underlying financial position changes.
+  // The latest point for a day is retained; incomplete FX snapshots remain flagged.
+  useEffect(() => {
+    if (!hydrated) return;
+    setState((current) => {
+      const hasFinancialData = current.accounts.length > 0 || current.transactions.length > 0 ||
+        (current.debts?.length ?? 0) > 0 || current.profile.savings > 0 ||
+        current.profile.investments > 0 || current.profile.debt > 0;
+      if (!hasFinancialData) return current;
+      const metrics = computeMetrics(current);
+      const timeZone = current.personalOS?.calendar.timezone || "Africa/Nairobi";
+      let date: string;
+      try {
+        date = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      } catch {
+        date = new Date().toISOString().slice(0, 10);
+      }
+      const recordedAt = new Date().toISOString();
+      const snapshot: NetWorthSnapshot = {
+        date,
+        netWorth: metrics.netWorth,
+        assets: metrics.totalAssets,
+        liabilities: metrics.totalDebt,
+        currency: current.profile.currency,
+        missingFxCurrencies: metrics.missingFxCurrencies,
+        recordedAt,
+      };
+      const existing = current.netWorthSnapshots?.find((item) => item.date === date);
+      if (existing && existing.netWorth === snapshot.netWorth && existing.assets === snapshot.assets &&
+        existing.liabilities === snapshot.liabilities && existing.currency === snapshot.currency &&
+        existing.missingFxCurrencies.join("|") === snapshot.missingFxCurrencies.join("|")) return current;
+      return {
+        ...current,
+        netWorthSnapshots: [...(current.netWorthSnapshots ?? []).filter((item) => item.date !== date), snapshot]
+          .sort((left, right) => left.date.localeCompare(right.date))
+          .slice(-365),
+      };
+    });
+  }, [hydrated, state.accounts, state.transactions, state.profile, state.debts, state.personalOS?.calendar.timezone]);
   useEffect(() => {
     if (!hydrated || !pendingBackupImport) return;
     try {
