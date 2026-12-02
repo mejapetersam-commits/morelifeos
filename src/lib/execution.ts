@@ -214,7 +214,9 @@ export function computeExecutionWeekSummary(
   const explicitMissedDays = challengeRecords.filter((item) => item.status === "missed").length;
   const recordedChallengeDates = new Set(challengeRecords.map((item) => item.date));
   let implicitMissedDays = 0;
-  const challengeTracked = data.challenge.active || Boolean(data.challenge.completedAt);
+  // Once a challenge has at least one check-in, its fixed calendar window
+  // remains reviewable even if the user pauses it before the window ends.
+  const challengeTracked = data.challenge.active || Boolean(data.challenge.completedAt) || data.challenge.checkIns.length > 0;
   const firstChallengeDay = challengeTracked ? Math.max(start, challengeStart) : 1;
   const completedChallengeDay = data.challenge.completedAt ? dateNumber(getDateKey(new Date(data.challenge.completedAt), timeZone)) : todayNumber - 1;
   const lastChallengeDay = challengeTracked ? Math.min(end - 1, challengeEnd, todayNumber - 1, completedChallengeDay) : 0;
