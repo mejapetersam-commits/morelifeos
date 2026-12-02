@@ -1,6 +1,11 @@
 name: Verify MoreLifeOS
 
 on:
+  push:
+    branches:
+      - main
+      - feature/morelifeos-phase2-execution
+      - feature/morelifeos-phase3-financial-intelligence
   pull_request:
     branches: [main]
   workflow_dispatch: {}
