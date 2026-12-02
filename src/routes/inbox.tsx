@@ -109,9 +109,9 @@ function ConvertTaskDialog({ item, goals, onConvert }: { item: InboxItem; goals:
   };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <Button size="sm" variant="outline" onClick={() => { setTitle(item.content); setDueDate(getDateKey()); setOpen(true); }}>Create task</Button>
+      <Button size="sm" variant="outline" onClick={() => { setTitle(item.content); setDueDate(getDateKey()); setOpen(true); }}>{item.type === "reminder" ? "Schedule as task" : "Create task"}</Button>
       <DialogContent>
-        <DialogHeader><DialogTitle>Convert capture to a Plan task</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{item.type === "reminder" ? "Schedule this reminder" : "Convert capture to a Plan task"}</DialogTitle></DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5"><Label htmlFor={"capture-task-title-" + item.id}>Task title</Label><Input id={"capture-task-title-" + item.id} value={title} onChange={(event) => setTitle(event.target.value)} /></div>
           <div className="grid grid-cols-2 gap-3">
@@ -119,6 +119,7 @@ function ConvertTaskDialog({ item, goals, onConvert }: { item: InboxItem; goals:
             <div className="space-y-1.5"><Label>Priority</Label><Select value={priority} onValueChange={(value) => setPriority(value as PlanTask["priority"])}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="Low">Low</SelectItem><SelectItem value="Normal">Normal</SelectItem><SelectItem value="High">High</SelectItem></SelectContent></Select></div>
           </div>
           {goals.filter((goal) => goal.status !== "Archived" && goal.status !== "Completed").length > 0 && <div className="space-y-1.5"><Label>Related goal (optional)</Label><Select value={goalId || "none"} onValueChange={(value) => setGoalId(value === "none" ? "" : value)}><SelectTrigger><SelectValue placeholder="No goal linked" /></SelectTrigger><SelectContent><SelectItem value="none">No goal linked</SelectItem>{goals.filter((goal) => goal.status !== "Archived" && goal.status !== "Completed").map((goal) => <SelectItem key={goal.id} value={goal.id}>{goal.name}</SelectItem>)}</SelectContent></Select></div>}
+          {item.type === "reminder" && <p className="text-xs text-muted-foreground">This creates a dated task in Plan. It does not send a push notification.</p>}
           <p className="text-xs text-muted-foreground">The original capture is preserved in the archived inbox with a link to this task.</p>
           <Button className="w-full" onClick={submit} disabled={!title.trim() || !dueDate}>Create task</Button>
         </div>
