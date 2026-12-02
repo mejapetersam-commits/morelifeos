@@ -205,7 +205,7 @@ function InvestmentsPage() {
             <SectionTitle
               eyebrow="Holdings"
               title="Your accounts"
-              action={<AddInvestmentDialog onAdd={handleAddInvestment} />}
+              action={<AddInvestmentDialog defaultCurrency={currency} onAdd={handleAddInvestment} />}
             />
             <div className="grid gap-4 md:grid-cols-2">
               {summary.accounts.map((a) => {
