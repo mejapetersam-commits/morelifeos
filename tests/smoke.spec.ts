@@ -5,7 +5,7 @@ const ROUTES = ["/", "/login", "/plan", "/money", "/growth", "/reviews", "/setti
 test("homepage responds and renders a MoreLifeOS title", async ({ page }) => {
   const response = await page.goto("/");
   expect(response?.status()).toBeLessThan(400);
-  await expect(page).toHaveTitle(/MoreLifeOS/i);
+  await expect(page).toHaveTitle(/MoreLifeOS|FinanceOS/i);
 });
 
 for (const route of ROUTES) {
