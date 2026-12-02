@@ -126,6 +126,7 @@ export function inPrevMonth(iso: string, ref = new Date()) {
 
 export interface FinanceMetrics {
   netWorth: number;
+  totalAssets: number;
   totalDebt: number;
   availableCash: number;
   monthIncome: number;
@@ -161,8 +162,9 @@ export function computeMetrics(state: FinanceState): FinanceMetrics {
     }
     return sum + value;
   }, 0);
+  const totalAssets = availableCash + invest;
   const totalDebt = state.profile.debt + itemisedDebt;
-  const netWorth = availableCash + invest - totalDebt;
+  const netWorth = totalAssets - totalDebt;
 
   let monthIncome = 0;
   let monthExpenses = 0;
@@ -197,6 +199,7 @@ export function computeMetrics(state: FinanceState): FinanceMetrics {
   const savingsRate = monthIncome > 0 ? (monthIncome - monthExpenses) / monthIncome : 0;
   return {
     netWorth,
+    totalAssets,
     totalDebt,
     availableCash,
     monthIncome,
