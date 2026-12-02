@@ -234,6 +234,7 @@ export function applyTxToAccounts(accounts: Account[], tx: Transaction): Account
 }
 
 export function prepareTransaction(state: FinanceState, transaction: Transaction): Transaction | null {
+  if (!Number.isFinite(transaction.amount) || transaction.amount <= 0) return null;
   const source = state.accounts.find((account) => account.id === transaction.accountId);
   if (!source) return null;
   const sourceCurrency = source.currency;
@@ -247,7 +248,7 @@ export function prepareTransaction(state: FinanceState, transaction: Transaction
     if (toAmount === undefined) {
       toAmount = convertBetweenCurrencies(transaction.amount, sourceCurrency, destination.currency, state.profile) ?? undefined;
     }
-    if (toAmount === undefined || !Number.isFinite(toAmount) || toAmount < 0) return null;
+    if (toAmount === undefined || !Number.isFinite(toAmount) || toAmount <= 0) return null;
   }
 
   return {
@@ -702,6 +703,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setState((s) => ({ ...s, accounts: [...s.accounts, { ...a, id: uid() }] })),
       addAccountWithOpeningBalance: (a, openingBalance) =>
         setState((s) => {
+          if (!Number.isFinite(openingBalance)) return s;
           const id = uid();
           const newAccount: Account = { ...a, id, balance: 0 };
           let accounts = [...s.accounts, newAccount];
@@ -743,7 +745,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           };
           // Backfill only — the balance is already correct, so this
           // deliberately does NOT go through applyTxToAccounts.
-          const prepared = prepareTransaction(s, tx) ?? tx;
+          const prepared = prepareTransaction(s, tx);
+          if (!prepared) return s;
           return { ...s, transactions: [prepared, ...s.transactions] };
         }),
       updateAccount: (id, patch) =>
@@ -786,7 +789,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         }),
       postAccountGrowth: (accountId, amount) =>
         setState((s) => {
-          if (amount <= 0) return s;
+          if (!Number.isFinite(amount) || amount <= 0) return s;
           const rawTx: Transaction = {
             id: uid(),
             type: "income",
@@ -796,7 +799,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             date: new Date().toISOString(),
             description: "Interest/growth accrued",
           };
-          const tx = prepareTransaction(s, rawTx) ?? rawTx;
+          const tx = prepareTransaction(s, rawTx);
+          if (!tx) return s;
           return {
             ...s,
             accounts: applyTxToAccounts(s.accounts, tx).map((a) =>
@@ -910,7 +914,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setState((s) => ({ ...s, allocations: s.allocations.filter((a) => a.id !== id) })),
       contributeToGoal: (goalId, accountId, amount) =>
         setState((s) => {
-          if (amount <= 0) return s;
+          if (!Number.isFinite(amount) || amount <= 0) return s;
           const goal = s.goals.find((g) => g.id === goalId);
           const account = s.accounts.find((item) => item.id === accountId);
           if (!goal || !account) return s;
@@ -926,7 +930,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             date: new Date().toISOString(),
             description: `Contribution to ${goal.name}`,
           };
-          const tx = prepareTransaction(s, rawTx) ?? rawTx;
+          const tx = prepareTransaction(s, rawTx);
+          if (!tx) return s;
           return {
             ...s,
             accounts: applyTxToAccounts(s.accounts, tx),
