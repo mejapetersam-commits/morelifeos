@@ -1,16 +1,8 @@
 name: Verify MoreLifeOS
 
 on:
-  push:
-    branches:
-      - main
-      - feature/morelifeos-phase2-execution
-      - feature/morelifeos-phase3-financial-intelligence
   pull_request:
-    types: [opened, synchronize, reopened, edited, ready_for_review]
-    branches:
-      - main
-      - feature/morelifeos-phase2-execution
+    branches: [main]
   workflow_dispatch: {}
 
 permissions:
@@ -27,7 +19,9 @@ jobs:
         with:
           node-version: 24
       - name: Install dependencies
-        run: npm install --legacy-peer-deps --no-audit --no-fund
+        run: npm install --no-audit --no-fund
+      # The TanStack Router Vite plugin regenerates routeTree.gen.ts during build.
+      # Build first so TypeScript checks the current route manifest rather than a stale generated file.
       - name: Production build
         run: npm run build
       - name: Type check
