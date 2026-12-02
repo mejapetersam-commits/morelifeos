@@ -90,8 +90,18 @@ export const Route = createFileRoute("/api/google-calendar")({
           return Response.json({ configured: true, connected: true, calendarAccess: false, events: { items: [] } });
         }
         const url = new URL(request.url);
+        let token: string;
         try {
-          const token = await getAccessToken(request.headers, result.googleAccount);
+          token = await getAccessToken(request.headers, result.googleAccount);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Google token retrieval failed.";
+          console.error("[google-calendar] Access token retrieval failed", error);
+          return Response.json(
+            { code: "GOOGLE_TOKEN_FAILED", configured: true, connected: true, calendarAccess: false, message },
+            { status: 502 },
+          );
+        }
+        try {
           const timeMin = url.searchParams.get("timeMin") || new Date().toISOString();
           const timeMax = url.searchParams.get("timeMax") || new Date(Date.now() + 7 * 86400000).toISOString();
           const events = await googleRequest(
@@ -100,7 +110,12 @@ export const Route = createFileRoute("/api/google-calendar")({
           );
           return Response.json({ configured: true, connected: true, calendarAccess: true, events });
         } catch (error) {
-          return Response.json({ configured: true, connected: true, calendarAccess: true, error: error instanceof Error ? error.message : "Calendar unavailable." }, { status: 502 });
+          const message = error instanceof Error ? error.message : "Google Calendar API request failed.";
+          console.error("[google-calendar] Google Calendar API request failed", error);
+          return Response.json(
+            { code: "GOOGLE_CALENDAR_API_FAILED", configured: true, connected: true, calendarAccess: false, message },
+            { status: 502 },
+          );
         }
       },
       POST: async ({ request }) => {
