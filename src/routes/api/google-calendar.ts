@@ -17,7 +17,7 @@ async function getGoogleAccount(request: Request) {
 }
 
 function hasCalendarWriteScope(googleAccount: typeof account.$inferSelect): boolean {
-  const scopes = new Set((googleAccount.scope ?? "").split(/\s+/).filter(Boolean));
+  const scopes = new Set((googleAccount.scope ?? "").split(/[\s,]+/).filter(Boolean));
   return [
     "https://www.googleapis.com/auth/calendar.events.owned",
     "https://www.googleapis.com/auth/calendar.events",
