@@ -250,7 +250,7 @@ function Home() {
             <QuickAction to="/plan" icon={CalendarDays} label="Plan my day" />
             <QuickAction to="/money" icon={Wallet} label="Add transaction" />
             <QuickAction to="/growth" icon={Target} label="Set a goal" />
-            <QuickAction to="/reviews" icon={ClipboardCheck} label="Review finances" />
+            <QuickAction to="/reviews" icon={ClipboardCheck} label="Weekly review" />
           </div>
         </section>
       </div>
