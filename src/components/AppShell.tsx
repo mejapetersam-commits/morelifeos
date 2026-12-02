@@ -1,6 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
-  Home, Wallet, CalendarDays, Sprout, ClipboardCheck, Settings,
+  Home, Wallet, CalendarDays, Inbox, Sprout, ClipboardCheck, Settings,
   Sun, Moon, LogIn, Cloud, CloudOff, HardDrive, Loader2, Plus,
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -13,6 +13,7 @@ import { CaptureBar } from "@/components/CaptureBar";
 const nav = [
   { to: "/", label: "Today", icon: Home },
   { to: "/plan", label: "Plan", icon: CalendarDays },
+  { to: "/inbox", label: "Inbox", icon: Inbox },
   { to: "/money", label: "Money", icon: Wallet },
   { to: "/growth", label: "Growth", icon: Sprout },
   { to: "/reviews", label: "Review", icon: ClipboardCheck },
