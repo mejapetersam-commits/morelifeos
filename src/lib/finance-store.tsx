@@ -982,7 +982,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       markOpportunityPaid: (id, accountId) =>
         setState((s) => {
           const opp = s.opportunities.find((o) => o.id === id);
-          if (!opp) return s;
+          if (!opp || !Number.isFinite(opp.amount) || opp.amount <= 0) return s;
           const account = s.accounts.find((item) => item.id === accountId);
           if (!account) return s;
           const localAmount = convertFromBase(opp.amount, account.currency, s.profile);
@@ -996,7 +996,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             date: new Date().toISOString(),
             description: `Payment from ${opp.client}`,
           };
-          const tx = prepareTransaction(s, rawTx) ?? rawTx;
+          const tx = prepareTransaction(s, rawTx);
+          if (!tx) return s;
           return {
             ...s,
             accounts: applyTxToAccounts(s.accounts, tx),
