@@ -66,7 +66,7 @@
   --card-foreground: #123b2c;
   --popover: rgb(250 255 252 / 96%);
   --popover-foreground: #123b2c;
-  --primary: #087b55;
+  --primary: #064e3b;
   --primary-foreground: #ffffff;
   --ocean: #0c3b2b;
   --ocean-foreground: #ffffff;
@@ -78,9 +78,9 @@
   --accent-foreground: #214a37;
   --gold: #b99a61;
   --gold-foreground: #3c321f;
-  --sage: #087b55;
+  --sage: #064e3b;
   --sage-foreground: #ffffff;
-  --emerald: #087b55;
+  --emerald: #064e3b;
   --coral: #c97870;
   --royal: #4f896f;
   --amber: #c49a56;
@@ -89,15 +89,15 @@
   --destructive-foreground: #ffffff;
   --border: rgb(38 112 78 / 16%);
   --input: rgb(38 112 78 / 20%);
-  --ring: #059669;
+  --ring: #0f766e;
   --shadow-soft: 0 2px 6px rgb(8 55 36 / 8%), 0 10px 24px rgb(8 55 36 / 7%), inset 0 1px 0 rgb(255 255 255 / 82%);
   --shadow-lift: 0 5px 10px rgb(8 55 36 / 10%), 0 22px 42px rgb(8 55 36 / 14%), inset 0 1px 0 rgb(255 255 255 / 90%);
   --shadow-hero: 0 10px 24px rgb(8 55 36 / 10%), 0 34px 70px -24px rgb(8 55 36 / 22%), inset 0 1px 0 rgb(255 255 255 / 88%);
-  --chart-1: #0c3b2b;
-  --chart-2: #087b55;
-  --chart-3: #928b76;
-  --chart-4: #c49a56;
-  --chart-5: #c97870;
+  --chart-1: #064e3e;
+  --chart-2: #0f766e;
+  --chart-3: #34a879;
+  --chart-4: #a7dcc0;
+  --chart-5: #e2f2e9;
 }
 
 .dark {
@@ -133,15 +133,15 @@
   --destructive-foreground: #201313;
   --border: rgb(126 211 164 / 18%);
   --input: rgb(126 211 164 / 24%);
-  --ring: #34d399;
+  --ring: #6ee7b7;
   --shadow-soft: 0 2px 8px rgb(0 0 0 / 22%), 0 12px 28px rgb(0 0 0 / 18%), inset 0 1px 0 rgb(255 255 255 / 8%);
   --shadow-lift: 0 8px 16px rgb(0 0 0 / 24%), 0 26px 48px rgb(0 0 0 / 28%), inset 0 1px 0 rgb(255 255 255 / 10%);
   --shadow-hero: 0 12px 28px rgb(0 0 0 / 25%), 0 38px 76px -24px rgb(0 0 0 / 42%), inset 0 1px 0 rgb(255 255 255 / 9%);
-  --chart-1: #edf2f6;
-  --chart-2: #34d399;
-  --chart-3: #c7b991;
-  --chart-4: #d6b16e;
-  --chart-5: #e18d83;
+  --chart-1: #ddf7e8;
+  --chart-2: #6ee7b7;
+  --chart-3: #34d399;
+  --chart-4: #0f766e;
+  --chart-5: #a7f3d0;
 }
 
 @layer base {
