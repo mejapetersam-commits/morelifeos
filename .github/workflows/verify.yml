@@ -2,7 +2,10 @@ name: Verify MoreLifeOS
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - feature/morelifeos-phase2-execution
+      - feature/morelifeos-phase3-financial-intelligence
   pull_request:
     branches:
       - main
@@ -23,7 +26,7 @@ jobs:
         with:
           node-version: 22
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --legacy-peer-deps --no-audit --no-fund
       - name: Production build
         run: npm run build
       - name: Type check
