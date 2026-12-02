@@ -855,7 +855,7 @@ function AddAccountDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="bg-ocean text-ocean-foreground hover:bg-ocean/90">
+        <Button className="bg-primary text-primary-foreground hover:bg-primary/90">
           <Plus className="mr-2 h-4 w-4" /> New account
         </Button>
       </DialogTrigger>
@@ -894,7 +894,7 @@ function AddAccountDialog({
           </div>
           <Button
             onClick={submit}
-            className="w-full bg-ocean text-ocean-foreground hover:bg-ocean/90"
+            className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
           >
             Add account
           </Button>
@@ -988,7 +988,7 @@ function EditAccountDialog({
           </div>
           <Button
             onClick={submit}
-            className="w-full bg-ocean text-ocean-foreground hover:bg-ocean/90"
+            className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
           >
             Save changes
           </Button>
@@ -1115,7 +1115,7 @@ function AddTxDialog({
                 aria-pressed={type === t}
                 className={`rounded-lg border px-2 py-2 text-xs capitalize transition-colors ${
                   type === t
-                    ? "border-ocean bg-ocean text-ocean-foreground"
+                    ? "border-ocean bg-primary text-primary-foreground"
                     : "border-border hover:border-ocean/40"
                 }`}
               >
@@ -1276,7 +1276,7 @@ function AddTxDialog({
           <Button
             onClick={submit}
             disabled={disabled}
-            className="w-full bg-ocean text-ocean-foreground hover:bg-ocean/90"
+            className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
           >
             Save transaction
           </Button>
@@ -1358,7 +1358,7 @@ function EditTransactionDialog({
                   aria-pressed={type === t}
                   className={`rounded-lg border px-2 py-2 text-xs capitalize transition-colors ${
                     type === t
-                      ? "border-ocean bg-ocean text-ocean-foreground"
+                      ? "border-ocean bg-primary text-primary-foreground"
                       : "border-border hover:border-ocean/40"
                   }`}
                 >
@@ -1427,7 +1427,7 @@ function EditTransactionDialog({
           )}
           <Button
             onClick={submit}
-            className="w-full bg-ocean text-ocean-foreground hover:bg-ocean/90"
+            className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
           >
             Save changes
           </Button>
@@ -1469,7 +1469,7 @@ function AddBudgetDialog({
       <DialogTrigger asChild>
         <Button
           disabled={available.length === 0}
-          className="bg-ocean text-ocean-foreground hover:bg-ocean/90"
+          className="bg-primary text-primary-foreground hover:bg-primary/90"
         >
           <Plus className="mr-2 h-4 w-4" /> New budget
         </Button>
@@ -1509,7 +1509,7 @@ function AddBudgetDialog({
           </div>
           <Button
             onClick={submit}
-            className="w-full bg-ocean text-ocean-foreground hover:bg-ocean/90"
+            className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
           >
             Save budget
           </Button>
@@ -1601,7 +1601,7 @@ function AddRecurringDialog({
                 aria-pressed={type === t}
                 className={`rounded-lg border px-2 py-2 text-xs capitalize transition-colors ${
                   type === t
-                    ? "border-ocean bg-ocean text-ocean-foreground"
+                    ? "border-ocean bg-primary text-primary-foreground"
                     : "border-border hover:border-ocean/40"
                 }`}
               >
@@ -1689,7 +1689,7 @@ function AddRecurringDialog({
           <Button
             onClick={submit}
             disabled={disabled}
-            className="w-full bg-ocean text-ocean-foreground hover:bg-ocean/90"
+            className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
           >
             Save recurring transaction
           </Button>
