@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { SectionHeader, SectionTitle } from "@/components/finance-cards";
 import { useFinance } from "@/lib/finance-store";
