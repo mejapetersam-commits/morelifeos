@@ -19,13 +19,14 @@ import type {
   IncomeOpportunity,
   IncomeSource,
   InboxItem,
+  NetWorthSnapshot,
   Profile,
   RecurringTransaction,
   Review,
   Transaction,
 } from "./finance-types";
 import { pruneAllocations, validateAllocation } from "./allocations";
-import { convertBetweenCurrencies, convertFromBase, convertToBase, exchangeRateToBase } from "./finance-utils";
+import { computeMetrics, convertBetweenCurrencies, convertFromBase, convertToBase, exchangeRateToBase } from "./finance-utils";
 import { useSession } from "./auth-client";
 import { createDefaultPersonalOS, mergeLegacyPersonalOS, type GrowthItem, type PersonalOSData, type PlanTask } from "./personal-os-types";
 
@@ -98,6 +99,7 @@ function normalizeFinanceState(value: unknown): FinanceState {
     decisions: Array.isArray(parsed.decisions) ? parsed.decisions : [],
     allocations: Array.isArray(parsed.allocations) ? parsed.allocations : [],
     debts: Array.isArray(parsed.debts) ? parsed.debts : [],
+    netWorthSnapshots: Array.isArray(parsed.netWorthSnapshots) ? parsed.netWorthSnapshots : [],
     personalOS: personal
       ? {
           ...personalDefaults,
@@ -132,6 +134,7 @@ const defaultState: FinanceState = {
   decisions: [],
   allocations: [],
   debts: [],
+  netWorthSnapshots: [],
   personalOS: createDefaultPersonalOS(),
 };
 
@@ -453,6 +456,18 @@ function mergeProfile(local: Profile, cloud: Profile): Profile {
   return cloudTime > localTime ? { ...local, exchangeRates: cloudFx } : local;
 }
 
+function mergeNetWorthSnapshots(local: NetWorthSnapshot[], cloud: NetWorthSnapshot[]): NetWorthSnapshot[] {
+  const byDate = new Map<string, NetWorthSnapshot>();
+  for (const snapshot of cloud) byDate.set(snapshot.date, snapshot);
+  for (const snapshot of local) {
+    const existing = byDate.get(snapshot.date);
+    if (!existing || (Date.parse(snapshot.recordedAt) || 0) >= (Date.parse(existing.recordedAt) || 0)) {
+      byDate.set(snapshot.date, snapshot);
+    }
+  }
+  return Array.from(byDate.values()).sort((left, right) => left.date.localeCompare(right.date)).slice(-365);
+}
+
 export function mergeStates(local: FinanceState, cloud: FinanceState): FinanceState {
   return {
     profile: mergeProfile(local.profile, cloud.profile),
@@ -468,6 +483,7 @@ export function mergeStates(local: FinanceState, cloud: FinanceState): FinanceSt
     decisions: mergeById(local.decisions, cloud.decisions),
     allocations: mergeById(local.allocations ?? [], cloud.allocations ?? []),
     debts: mergeByUpdatedAt(local.debts ?? [], cloud.debts ?? []),
+    netWorthSnapshots: mergeNetWorthSnapshots(local.netWorthSnapshots ?? [], cloud.netWorthSnapshots ?? []),
     personalOS: mergePersonalOSState(
       local.personalOS ?? createDefaultPersonalOS(),
       cloud.personalOS ?? createDefaultPersonalOS(),
