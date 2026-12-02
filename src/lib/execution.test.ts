@@ -82,6 +82,22 @@ describe("weekly execution summary", () => {
 });
 
 describe("execution date and consistency calculations", () => {
+  it("does not count tasks completed after the reviewed week as completed in that week", () => {
+    const defaults = createDefaultPersonalOS();
+    const personal = {
+      ...defaults,
+      tasks: [
+        { id: "late", title: "Late completion", dueDate: "2026-12-01", priority: "Normal" as const, done: true, status: "completed" as const, completedAt: "2026-12-08T10:00:00.000Z" },
+        { id: "in-week", title: "On time", dueDate: "2026-12-02", priority: "Normal" as const, done: true, status: "completed" as const, completedAt: "2026-12-03T10:00:00.000Z" },
+        { id: "early", title: "Done early", dueDate: "2026-12-03", priority: "Normal" as const, done: true, status: "completed" as const, completedAt: "2026-11-29T10:00:00.000Z" },
+      ],
+    };
+    const summary = computeExecutionWeekSummary(personal, [], "2026-11-30", "Africa/Nairobi", new Date("2026-12-15T12:00:00.000Z"));
+    expect(summary.plannedTasks).toBe(3);
+    expect(summary.completedTasks).toBe(2);
+    expect(summary.tasksCompletedDuringWeek).toBe(1);
+  });
+
   it("counts the fixed calendar days of a paused challenge in its weekly review", () => {
     const defaults = createDefaultPersonalOS();
     const personal = {
