@@ -330,6 +330,30 @@ describe("calculateDebtPayoffPlan", () => {
     expect(plan.missingFxCurrencies).toEqual(["USD"]);
     expect(plan.monthsToPayoff).toBeNull();
   });
+
+  it("rolls a cleared debt's unused minimum payment into the remaining balance", () => {
+    const plan = calculateDebtPayoffPlan([
+      { ...debts[0], id: "small", balance: 40, minimumPayment: 100, annualInterestRate: 0 },
+      { ...debts[1], id: "large", balance: 1_000, minimumPayment: 100, annualInterestRate: 0 },
+    ], makeState().profile, 0, "avalanche", new Date("2026-12-01T00:00:00.000Z"));
+
+    // The first debt needs only KSh 40 of its KSh 100 minimum.
+    // The unused KSh 60 is rolled into the other debt's KSh 100 minimum.
+    expect(plan.schedule[0].remaining).toBe(840);
+    expect(plan.schedule[0].paid).toBe(200);
+  });
+
+  it("does not publish a partial payoff date when any debt lacks an FX rate", () => {
+    const plan = calculateDebtPayoffPlan([
+      debts[0],
+      { ...debts[1], id: "foreign", balance: 100, currency: "USD" },
+    ], makeState().profile);
+
+    expect(plan.missingFxCurrencies).toEqual(["USD"]);
+    expect(plan.monthsToPayoff).toBeNull();
+    expect(plan.payoffDate).toBeNull();
+    expect(plan.schedule).toEqual([]);
+  });
 });
 
 // ─── computeSafeToSpend ─────────────────────────────────────────────────
