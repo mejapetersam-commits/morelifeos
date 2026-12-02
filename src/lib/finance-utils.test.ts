@@ -194,6 +194,21 @@ describe("computeMetrics", () => {
     expect(computeMetrics(state).netWorth).toBe(0);
   });
 
+  it("does not count the legacy onboarding savings estimate when no cash account is tracked", () => {
+    const state = makeState({
+      accounts: [],
+      profile: {
+        ...makeState().profile,
+        savings: 25_000,
+        investments: 0,
+        debt: 0,
+      },
+    });
+    const metrics = computeMetrics(state);
+    expect(metrics.availableCash).toBe(0);
+    expect(metrics.netWorth).toBe(0);
+  });
+
   it("only counts this month's transactions toward monthIncome/monthExpenses", () => {
     const state = makeState({
       transactions: [
