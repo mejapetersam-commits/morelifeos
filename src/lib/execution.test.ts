@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createDefaultPersonalOS } from "./personal-os-types";
 import { addDaysToDateKey, calculateChallengeStats, calculateRoutineStreak, computeExecutionWeekSummary, getDateKey, isRoutineDueOnDate } from "./execution";
 
 describe("weekly execution summary", () => {
@@ -81,6 +82,24 @@ describe("weekly execution summary", () => {
 });
 
 describe("execution date and consistency calculations", () => {
+  it("counts the fixed calendar days of a paused challenge in its weekly review", () => {
+    const defaults = createDefaultPersonalOS();
+    const personal = {
+      ...defaults,
+      challenge: {
+        ...defaults.challenge,
+        startDate: "2026-11-30",
+        duration: 30,
+        active: false,
+        checkIns: [
+          { id: "c1", date: "2026-11-30", commitmentIds: ["read"], status: "completed" as const, createdAt: "2026-11-30T10:00:00.000Z" },
+        ],
+      },
+    };
+    const summary = computeExecutionWeekSummary(personal, [], "2026-11-30", "Africa/Nairobi", new Date("2026-12-07T12:00:00.000Z"));
+    expect(summary.challengeCompletedDays).toBe(1);
+    expect(summary.challengeMissedDays).toBe(6);
+  });
   it("shifts date-only task deadlines without timezone drift", () => {
     expect(addDaysToDateKey("2026-12-31", 1)).toBe("2027-01-01");
     expect(addDaysToDateKey("2027-01-01", -1)).toBe("2026-12-31");
