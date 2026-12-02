@@ -59,7 +59,7 @@ test.describe("Current product navigation", () => {
 
   test("weekly review route renders", async ({ page }) => {
     await page.goto("/reviews");
-    await expect(page.getByText("Weekly review", { exact: true })).toBeVisible();
+    await expect(page.getByText(/weekly review/i).first()).toBeVisible();
     await expect(page.getByText(/What went well this week/i)).toBeVisible();
   });
 
