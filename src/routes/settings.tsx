@@ -188,7 +188,7 @@ function SettingsPage() {
 
 
 function GoogleServicesSection() {
-  const [status, setStatus] = useState<{ configured: boolean; connected: boolean; calendarAccess: boolean; loading: boolean }>({
+  const [status, setStatus] = useState<{ configured: boolean; connected: boolean; calendarAccess: boolean; loading: boolean; error?: string }>({
     configured: false, connected: false, calendarAccess: false, loading: true,
   });
 
@@ -199,7 +199,7 @@ function GoogleServicesSection() {
       const data = await response.json() as { configured: boolean; connected: boolean; calendarAccess?: boolean };
       setStatus({ ...data, calendarAccess: Boolean(data.calendarAccess), loading: false });
     } catch {
-      setStatus((current) => ({ ...current, loading: false }));
+      setStatus((current) => ({ ...current, loading: false, error: "Could not verify Google connection. Your login may have expired; refresh or sign in again." }));
     }
   }
 
@@ -247,7 +247,7 @@ function GoogleServicesSection() {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-semibold"><CalendarDays className="h-4 w-4 text-emerald" /> Google Calendar</div>
             <span className={status.calendarAccess ? "rounded-full bg-emerald/10 px-2.5 py-1 text-[10px] font-semibold text-emerald" : "rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground"}>
-              {status.loading ? "Checking…" : !status.connected ? "Not connected" : status.calendarAccess ? "Access granted" : "Permission needed"}
+              {status.loading ? "Checking…" : status.error ? "Status unavailable" : !status.connected ? "Not connected" : status.calendarAccess ? "Access granted" : "Permission needed"}
             </span>
           </div>
           <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
@@ -270,7 +270,8 @@ function GoogleServicesSection() {
               </>
             )}
           </div>
-          {!status.configured && <p className="mt-3 text-[11px] text-muted-foreground">Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel before connecting.</p>}
+          {status.error && <p className="mt-3 text-[11px] text-coral">{status.error}</p>}
+          {!status.error && !status.configured && <p className="mt-3 text-[11px] text-muted-foreground">Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel before connecting.</p>}
           {status.connected && !status.calendarAccess && <p className="mt-3 text-[11px] text-muted-foreground">Your Google account is linked, but MoreLifeOS does not yet have permission to read and write calendar events. Grant access to continue.</p>}
         </div>
 
