@@ -18,8 +18,10 @@ import type {
   Profile,
   FinanceState,
   Debt,
+  NetWorthSnapshot,
 } from "@/lib/finance-types";
 import { Button } from "@/components/ui/button";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -67,6 +69,40 @@ const categories = [
   "Other",
 ];
 
+function NetWorthHistory({ snapshots, currency }: { snapshots: NetWorthSnapshot[]; currency: string }) {
+  const gradientId = "net-worth-" + useId().replace(/:/g, "");
+  const currencySnapshots = snapshots.filter((snapshot) => snapshot.currency === currency);
+  const partialCount = currencySnapshots.filter((snapshot) => snapshot.missingFxCurrencies.length > 0).length;
+  const data = currencySnapshots.filter((snapshot) => snapshot.missingFxCurrencies.length === 0)
+    .sort((left, right) => left.date.localeCompare(right.date))
+    .slice(-12)
+    .map((snapshot) => ({ ...snapshot, label: new Date(snapshot.date + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) }));
+  return (
+    <section className="dashboard-card mb-6 rounded-2xl border border-border/60 bg-surface-elevated p-4 shadow-soft sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div><h2 className="font-display text-base font-semibold">Net worth history</h2><p className="mt-1 text-xs text-muted-foreground">Your recorded financial position over time.</p></div>
+        {data.length > 0 && <div className="text-right"><div className="text-[10px] uppercase tracking-wider text-muted-foreground">Latest recorded</div><div className="mt-1 text-sm font-semibold num">{formatMoney(data[data.length - 1].netWorth, currency)}</div></div>}
+      </div>
+      {data.length === 0 ? <div className="flex min-h-[150px] flex-col items-center justify-center gap-2 text-center"><p className="text-sm text-muted-foreground">Your net-worth history will build as you use Money.</p><p className="max-w-md text-xs text-muted-foreground">MoreLifeOS records a daily snapshot when your financial data changes or the app is opened. Incomplete currency snapshots are excluded from the chart.</p></div> : <div className="mt-4 h-[210px] w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <defs><linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--emerald)" stopOpacity={0.32} /><stop offset="95%" stopColor="var(--emerald)" stopOpacity={0.02} /></linearGradient></defs>
+            <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
+            <XAxis dataKey="label" tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={18} />
+            <YAxis width={64} tickFormatter={(value) => new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(Number(value))} tick={{ fill: "var(--muted-foreground)", fontSize: 10 }} axisLine={false} tickLine={false} />
+            <Tooltip formatter={(value) => [formatMoney(Number(value), currency), "Net worth"]} contentStyle={{ background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 12, color: "var(--foreground)" }} />
+            <Area type="monotone" dataKey="netWorth" stroke="var(--emerald)" strokeWidth={2.5} fill={"url(#" + gradientId + ")"} dot={false} activeDot={{ r: 4 }} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-foreground">
+        <span>{data.length} complete snapshot(s) in the last 12 recorded points</span>
+        {partialCount > 0 && <span className="text-coral">{partialCount} incomplete FX snapshot(s) excluded</span>}
+        {snapshots.some((snapshot) => snapshot.currency !== currency) && <span>History in other base currencies is not mixed into this chart.</span>}
+      </div>
+    </section>
+  );
+}
 function Money() {
   const {
     state,
@@ -153,6 +189,7 @@ function Money() {
           <Link to="/investments" className="rounded-full border border-border px-3 py-1.5 text-xs font-medium text-foreground/75 transition-colors hover:border-ocean/50 hover:text-ocean">Investments</Link>
           <Link to="/income" className="rounded-full border border-border px-3 py-1.5 text-xs font-medium text-foreground/75 transition-colors hover:border-ocean/50 hover:text-ocean">Income sources</Link>
         </div>
+        <NetWorthHistory snapshots={state.netWorthSnapshots ?? []} currency={currency} />
 
         <Tabs defaultValue="accounts">
           <TabsList className="flex h-auto flex-wrap gap-1">
