@@ -70,10 +70,12 @@ export const Route = createFileRoute("/api/google-calendar")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const result = await getGoogleAccount(request);
-        if ("response" in result) return result.response;
+        // Report deployment configuration before requiring a user session so the
+        // Settings screen can distinguish missing OAuth credentials from a 401.
         const configured = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
         if (!configured) return Response.json({ configured: false, connected: false });
+        const result = await getGoogleAccount(request);
+        if ("response" in result) return result.response;
         if (!result.googleAccount) return Response.json({ configured: true, connected: false, calendarAccess: false });
         if (!hasCalendarWriteScope(result.googleAccount)) {
           return Response.json({ configured: true, connected: true, calendarAccess: false, events: { items: [] } });
