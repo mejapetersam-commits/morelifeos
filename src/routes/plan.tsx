@@ -95,7 +95,7 @@ function GoogleCalendarPanel({ timezone }: { timezone: string }) {
     const startIso = fromZonedInput(start, timezone);
     const endIso = fromZonedInput(end, timezone);
     const duplicate = events.some((event) =>
-      event.summary.trim().toLowerCase() === title.trim().toLowerCase() &&
+      (event.summary ?? "").trim().toLowerCase() === title.trim().toLowerCase() &&
       event.start.dateTime && event.end.dateTime &&
       Date.parse(event.start.dateTime) === Date.parse(startIso) &&
       Date.parse(event.end.dateTime) === Date.parse(endIso),
