@@ -94,12 +94,14 @@ function GoogleCalendarPanel({ timezone }: { timezone: string }) {
     }
     const startIso = fromZonedInput(start, timezone);
     const endIso = fromZonedInput(end, timezone);
-    const duplicate = events.some((event) =>
-      (event.summary ?? "").trim().toLowerCase() === title.trim().toLowerCase() &&
-      event.start.dateTime && event.end.dateTime &&
-      Date.parse(event.start.dateTime) === Date.parse(startIso) &&
-      Date.parse(event.end.dateTime) === Date.parse(endIso),
-    );
+    const duplicate = events.some((event) => {
+      const eventStart = event.start?.dateTime;
+      const eventEnd = event.end?.dateTime;
+      if (!eventStart || !eventEnd) return false;
+      return (event.summary ?? "").trim().toLowerCase() === title.trim().toLowerCase() &&
+        Date.parse(eventStart) === Date.parse(startIso) &&
+        Date.parse(eventEnd) === Date.parse(endIso);
+    });
     if (duplicate) {
       toast.info("An event with the same title and time already exists.");
       return;
