@@ -177,7 +177,12 @@ export function computeExecutionWeekSummary(
   const end = start + 7;
   const weekEnd = keyFromDateNumber(end - 1);
   const planned = data.tasks.filter((task) => task.status !== "cancelled" && isDateKeyInRange(task.dueDate, start, end));
-  const completedTasks = planned.filter((task) => task.done || task.status === "completed").length;
+  const completedTasks = planned.filter((task) => {
+    if (!task.done && task.status !== "completed") return false;
+    if (!task.completedAt) return true;
+    const completedAt = Date.parse(task.completedAt);
+    return Number.isFinite(completedAt) && dateNumber(getDateKey(new Date(completedAt), timeZone)) < end;
+  }).length;
   const completedDuringWeek = data.tasks.filter((task) => task.completedAt &&
     isDateKeyInRange(getDateKey(new Date(task.completedAt), timeZone), start, end)).length;
   const legacyCompletedDuringWeek = planned.filter((task) => (task.done || task.status === "completed") && !task.completedAt).length;
