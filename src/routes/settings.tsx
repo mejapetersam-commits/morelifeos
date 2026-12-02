@@ -209,10 +209,10 @@ function GoogleServicesSection() {
         return;
       }
       if (!response.ok) {
-        const details = await response.json().catch(() => null) as { code?: string; message?: string } | null;
+        const details = await response.json().catch(() => null) as { code?: string; message?: string; error?: string } | null;
         const reason = details?.code
-          ? `${details.code}: ${details.message || "The server rejected the connection check."}`
-          : `Calendar check returned HTTP ${response.status}.`;
+          ? `${details.code}: ${details.message || details.error || "The server rejected the connection check."}`
+          : details?.error || details?.message || `Calendar check returned HTTP ${response.status}.`;
         setStatus((current) => ({ ...current, loading: false, error: reason }));
         return;
       }
