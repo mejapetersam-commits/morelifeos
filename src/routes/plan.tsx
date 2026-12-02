@@ -92,6 +92,18 @@ function GoogleCalendarPanel({ timezone }: { timezone: string }) {
       toast.error("The event end must be after its start.");
       return;
     }
+    const startIso = fromZonedInput(start, timezone);
+    const endIso = fromZonedInput(end, timezone);
+    const duplicate = events.some((event) =>
+      event.summary.trim().toLowerCase() === title.trim().toLowerCase() &&
+      event.start.dateTime && event.end.dateTime &&
+      Date.parse(event.start.dateTime) === Date.parse(startIso) &&
+      Date.parse(event.end.dateTime) === Date.parse(endIso),
+    );
+    if (duplicate) {
+      toast.info("An event with the same title and time already exists.");
+      return;
+    }
     setSaving(true);
     try {
       const response = await fetch("/api/google-calendar", {
@@ -99,8 +111,8 @@ function GoogleCalendarPanel({ timezone }: { timezone: string }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           summary: title.trim(),
-          start: { dateTime: fromZonedInput(start, timezone), timeZone: timezone },
-          end: { dateTime: fromZonedInput(end, timezone), timeZone: timezone },
+          start: { dateTime: startIso, timeZone: timezone },
+          end: { dateTime: endIso, timeZone: timezone },
         }),
       });
       if (!response.ok) throw new Error((await response.text()) || "Could not create event.");
