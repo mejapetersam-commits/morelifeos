@@ -165,7 +165,7 @@ function ConvertExpenseDialog({ item, accounts, currency, onConvert }: {
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("Other");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(getDateKey());
   const selectedAccount = accounts.find((account) => account.id === accountId);
   const submit = () => {
     if (!selectedAccount || !(Number(amount) > 0) || !date) return;
@@ -199,6 +199,7 @@ function InboxRow({
   onRemove,
   accounts,
   currency,
+  goals,
   onConvertTask,
   onConvertGoal,
   onConvertExpense,
