@@ -85,7 +85,7 @@ export function CaptureBar({
         <Button
           onClick={submit}
           disabled={!content.trim()}
-          className="ml-auto bg-ocean text-ocean-foreground hover:bg-ocean/90"
+          className="ml-auto bg-primary text-primary-foreground hover:bg-primary/90"
         >
           Capture
         </Button>
