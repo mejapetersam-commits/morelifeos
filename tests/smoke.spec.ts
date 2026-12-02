@@ -18,7 +18,7 @@ const ROUTES = [
 
 test("homepage loads", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveTitle(/FinanceOS|MoreLifeOS/i);
+  await expect(page).toHaveTitle(/MoreLifeOS/i);
 });
 
 for (const route of ROUTES) {
