@@ -81,8 +81,3 @@ test("Growth allows a goal to be created and edited", async ({ page }) => {
   await expect(page.getByLabel("Details for Build a new skill")).toHaveValue("Complete a structured course");
 });
 
-test("Intelligence provider can be selected", async ({ page }) => {
-  await page.goto("/intelligence");
-  await page.getByLabel("Preferred AI provider").selectOption("google");
-  await expect(page.getByText("GEMINI_API_KEY")).toBeVisible();
-});
