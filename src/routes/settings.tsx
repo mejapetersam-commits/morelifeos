@@ -208,11 +208,19 @@ function GoogleServicesSection() {
         });
         return;
       }
-      if (!response.ok) throw new Error("Could not check Google connection.");
+      if (!response.ok) {
+        const details = await response.json().catch(() => null) as { code?: string; message?: string } | null;
+        const reason = details?.code
+          ? `${details.code}: ${details.message || "The server rejected the connection check."}`
+          : `Calendar check returned HTTP ${response.status}.`;
+        setStatus((current) => ({ ...current, loading: false, error: reason }));
+        return;
+      }
       const data = await response.json() as { configured: boolean; connected: boolean; calendarAccess?: boolean };
       setStatus({ ...data, calendarAccess: Boolean(data.calendarAccess), loading: false });
-    } catch {
-      setStatus((current) => ({ ...current, loading: false, error: "Could not reach the Google connection check. Please refresh and try again." }));
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Unknown network error.";
+      setStatus((current) => ({ ...current, loading: false, error: `Connection request failed: ${reason}` }));
     }
   }
 
@@ -268,8 +276,8 @@ function GoogleServicesSection() {
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {status.error ? (
-              <Button size="sm" variant="outline" onClick={() => window.location.assign("/login")}>
-                Sign in to MoreLifeOS
+              <Button size="sm" variant="outline" onClick={() => void refreshStatus()}>
+                Retry connection check
               </Button>
             ) : !status.connected ? (
               <Button size="sm" onClick={connectGoogle} disabled={status.loading || !status.configured}>
