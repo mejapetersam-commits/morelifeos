@@ -177,6 +177,18 @@ describe("mergeStates — regression test for the goals-not-saving bug", () => {
     expect(merged.progressHistory?.map((entry) => entry.progress)).toEqual([20, 35]);
   });
 
+  it("merges net-worth snapshots by date and keeps the newest point", () => {
+    const local = makeState({ netWorthSnapshots: [
+      { date: "2026-12-01", netWorth: 100, assets: 120, liabilities: 20, currency: "KSh", missingFxCurrencies: [], recordedAt: "2026-12-01T08:00:00.000Z" },
+    ] });
+    const cloud = makeState({ netWorthSnapshots: [
+      { date: "2026-11-30", netWorth: 80, assets: 100, liabilities: 20, currency: "KSh", missingFxCurrencies: [], recordedAt: "2026-11-30T08:00:00.000Z" },
+      { date: "2026-12-01", netWorth: 110, assets: 130, liabilities: 20, currency: "KSh", missingFxCurrencies: [], recordedAt: "2026-12-01T10:00:00.000Z" },
+    ] });
+    const merged = mergeStates(local, cloud).netWorthSnapshots ?? [];
+    expect(merged.map((snapshot) => snapshot.date)).toEqual(["2026-11-30", "2026-12-01"]);
+    expect(merged[1].netWorth).toBe(110);
+  });
   it("keeps the most recently updated exchange-rate set across devices", () => {
     const local = makeState({
       profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 129 }, updatedAt: "2026-12-01T10:00:00.000Z" } },
