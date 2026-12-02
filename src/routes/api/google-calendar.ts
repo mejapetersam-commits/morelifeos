@@ -142,8 +142,13 @@ export const Route = createFileRoute("/api/google-calendar")({
             const token = await getAccessToken(request.headers, result.googleAccount);
             await googleRequest(`/calendars/primary/events/${encodeURIComponent(eventId)}`, token, { method: "DELETE" });
           } else {
-            const token = await getAccessToken(request.headers, result.googleAccount);
-            await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" } });
+            // Local disconnect must succeed even if Google has already expired or revoked the token.
+            try {
+              const token = await getAccessToken(request.headers, result.googleAccount);
+              await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" } });
+            } catch {
+              // The local account link is still removed below.
+            }
             await db().delete(account).where(and(eq(account.id, result.googleAccount.id), eq(account.userId, result.userId)));
           }
           return Response.json({ ok: true });
