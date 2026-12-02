@@ -340,7 +340,7 @@ function MarkPaidDialog({
               onConfirm(accountId);
               setOpen(false);
             }}
-            className="w-full bg-ocean text-ocean-foreground hover:bg-ocean/90"
+            className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
           >
             Confirm payment received
           </Button>
@@ -384,7 +384,7 @@ function AddOpportunityDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="bg-ocean text-ocean-foreground hover:bg-ocean/90">
+        <Button className="bg-primary text-primary-foreground hover:bg-primary/90">
           <Plus className="mr-2 h-4 w-4" /> New opportunity
         </Button>
       </DialogTrigger>
@@ -456,7 +456,7 @@ function AddOpportunityDialog({
           </div>
           <Button
             onClick={submit}
-            className="w-full bg-ocean text-ocean-foreground hover:bg-ocean/90"
+            className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
           >
             Add opportunity
           </Button>
@@ -641,7 +641,7 @@ function SourceForm({
         Attribute income transactions to this source from the "Record transaction" dialog on the
         Money page to see it reflected here.
       </p>
-      <Button onClick={submit} className="w-full bg-ocean text-ocean-foreground hover:bg-ocean/90">
+      <Button onClick={submit} className="w-full bg-primary text-primary-foreground hover:bg-primary/90">
         {submitLabel}
       </Button>
     </div>
@@ -657,7 +657,7 @@ function AddSourceDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="bg-ocean text-ocean-foreground hover:bg-ocean/90">
+        <Button className="bg-primary text-primary-foreground hover:bg-primary/90">
           <Plus className="mr-2 h-4 w-4" /> New source
         </Button>
       </DialogTrigger>

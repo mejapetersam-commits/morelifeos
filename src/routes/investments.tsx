@@ -480,7 +480,7 @@ function InvestmentForm({
         Rates like SACCO dividends only change once a year at the AGM — update the return rate here
         whenever your institution announces a new one.
       </p>
-      <Button onClick={submit} className="w-full bg-ocean text-ocean-foreground hover:bg-ocean/90">
+      <Button onClick={submit} className="w-full bg-primary text-primary-foreground hover:bg-primary/90">
         {submitLabel}
       </Button>
     </div>
@@ -492,7 +492,7 @@ function AddInvestmentDialog({ defaultCurrency, onAdd }: { defaultCurrency: stri
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="bg-ocean text-ocean-foreground hover:bg-ocean/90">
+        <Button className="bg-primary text-primary-foreground hover:bg-primary/90">
           <Plus className="mr-2 h-4 w-4" /> Add account
         </Button>
       </DialogTrigger>

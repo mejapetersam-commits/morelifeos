@@ -54,7 +54,7 @@ function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm rounded-3xl bg-surface-elevated p-8 shadow-lift">
         <div className="mb-8 flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-ocean font-display font-semibold text-ocean-foreground shadow-soft">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary font-display font-semibold text-ocean-foreground shadow-soft">
             L
           </div>
           <div>
@@ -110,7 +110,7 @@ function LoginPage() {
           <Button
             type="submit"
             disabled={loading}
-            className="w-full bg-ocean text-ocean-foreground hover:bg-ocean/90"
+            className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
           >
             {loading ? "Please wait…" : mode === "login" ? "Log in" : "Create account"}
           </Button>

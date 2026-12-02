@@ -288,7 +288,7 @@ function AddGoalDialog({
           </p>
           <Button
             onClick={submit}
-            className="w-full bg-ocean text-ocean-foreground hover:bg-ocean/90"
+            className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
           >
             Create goal
           </Button>
@@ -373,7 +373,7 @@ function EditGoalDialog({
           </p>
           <Button
             onClick={submit}
-            className="w-full bg-ocean text-ocean-foreground hover:bg-ocean/90"
+            className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
           >
             Save changes
           </Button>

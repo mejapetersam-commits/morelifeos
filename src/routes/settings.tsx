@@ -120,7 +120,7 @@ function SettingsPage() {
                   onClick={() => setTheme(opt.value)}
                   className={`flex flex-col items-center gap-2 rounded-xl border px-4 py-4 text-sm transition-colors ${
                     active
-                      ? "border-ocean bg-ocean text-ocean-foreground"
+                      ? "border-ocean bg-primary text-primary-foreground"
                       : "border-border/60 bg-background text-foreground/80 hover:bg-accent"
                   }`}
                 >
