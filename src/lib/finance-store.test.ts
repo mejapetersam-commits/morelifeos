@@ -72,6 +72,41 @@ describe("FX-aware transactions", () => {
     expect(prepareTransaction(state, base)).toBeNull();
     expect(prepareTransaction(state, { ...base, toAmount: 1_250 })?.toAmount).toBe(1_250);
   });
+
+  it("rejects non-finite and non-positive transaction amounts", () => {
+    const state = makeState({ accounts });
+    const base: Transaction = {
+      id: "invalid-amount",
+      type: "expense",
+      amount: 1,
+      category: "Other",
+      accountId: "kes",
+      date: "2026-12-01T00:00:00.000Z",
+    };
+
+    for (const amount of [Number.NaN, Number.POSITIVE_INFINITY, 0, -1]) {
+      expect(prepareTransaction(state, { ...base, amount })).toBeNull();
+    }
+  });
+
+  it("rejects zero or non-finite destination amounts on cross-currency transfers", () => {
+    const state = makeState({
+      profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } } },
+      accounts,
+    });
+    const base: Transaction = {
+      id: "invalid-transfer",
+      type: "transfer",
+      amount: 10,
+      category: "Other",
+      accountId: "usd",
+      toAccountId: "kes",
+      date: "2026-12-01T00:00:00.000Z",
+    };
+
+    expect(prepareTransaction(state, { ...base, toAmount: 0 })).toBeNull();
+    expect(prepareTransaction(state, { ...base, toAmount: Number.NaN })).toBeNull();
+  });
 });
 
 describe("mergeById", () => {
