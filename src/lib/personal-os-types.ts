@@ -51,7 +51,7 @@ export type ChallengeCheckIn = {
   createdAt: string;
 };
 
-export type GrowthItem = { id: string; title: string; detail: string; status: string; targetDate: string };
+export type GrowthItem = { id: string; title: string; detail: string; status: string; targetDate: string; createdAt?: string; updatedAt?: string; completedAt?: string };
 
 export type PersonalOSData = {
   tasks: PlanTask[];

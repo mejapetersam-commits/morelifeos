@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { mergeById, mergeStates } from "./finance-store";
-import type { FinanceState, Goal } from "./finance-types";
+import { applyTxToAccounts, mergeById, mergeByUpdatedAt, mergeStates, prepareTransaction, reverseTransaction } from "./finance-store";
+import type { Account, FinanceState, Goal, Transaction } from "./finance-types";
 import { createDefaultPersonalOS } from "./personal-os-types";
 
 function makeGoal(overrides: Partial<Goal> = {}): Goal {
@@ -43,6 +43,72 @@ function makeState(overrides: Partial<FinanceState> = {}): FinanceState {
   };
 }
 
+describe("FX-aware transactions", () => {
+  const accounts: Account[] = [
+    { id: "usd", name: "USD account", type: "bank", balance: 100, currency: "USD" },
+    { id: "kes", name: "KES account", type: "bank", balance: 0, currency: "KSh" },
+  ];
+
+  it("converts the destination amount and reverses both sides of a cross-currency transfer", () => {
+    const state = makeState({
+      profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } } },
+      accounts,
+    });
+    const raw: Transaction = { id: "fx-transfer", type: "transfer", amount: 10, category: "Other", accountId: "usd", toAccountId: "kes", date: "2026-12-01T00:00:00.000Z" };
+    const prepared = prepareTransaction(state, raw)!;
+    expect(prepared.toAmount).toBe(1_300);
+    expect(prepared.exchangeRateToBase).toBe(130);
+    const after = applyTxToAccounts(accounts, prepared);
+    expect(after.find((account) => account.id === "usd")?.balance).toBe(90);
+    expect(after.find((account) => account.id === "kes")?.balance).toBe(1_300);
+    const restored = applyTxToAccounts(after, reverseTransaction(prepared));
+    expect(restored.find((account) => account.id === "usd")?.balance).toBe(100);
+    expect(restored.find((account) => account.id === "kes")?.balance).toBe(0);
+  });
+
+  it("requires an explicit received amount when no FX rate exists", () => {
+    const state = makeState({ accounts });
+    const base = { id: "manual-transfer", type: "transfer" as const, amount: 10, category: "Other", accountId: "usd", toAccountId: "kes", date: "2026-12-01T00:00:00.000Z" };
+    expect(prepareTransaction(state, base)).toBeNull();
+    expect(prepareTransaction(state, { ...base, toAmount: 1_250 })?.toAmount).toBe(1_250);
+  });
+
+  it("rejects non-finite and non-positive transaction amounts", () => {
+    const state = makeState({ accounts });
+    const base: Transaction = {
+      id: "invalid-amount",
+      type: "expense",
+      amount: 1,
+      category: "Other",
+      accountId: "kes",
+      date: "2026-12-01T00:00:00.000Z",
+    };
+
+    for (const amount of [Number.NaN, Number.POSITIVE_INFINITY, 0, -1]) {
+      expect(prepareTransaction(state, { ...base, amount })).toBeNull();
+    }
+  });
+
+  it("rejects zero or non-finite destination amounts on cross-currency transfers", () => {
+    const state = makeState({
+      profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } } },
+      accounts,
+    });
+    const base: Transaction = {
+      id: "invalid-transfer",
+      type: "transfer",
+      amount: 10,
+      category: "Other",
+      accountId: "usd",
+      toAccountId: "kes",
+      date: "2026-12-01T00:00:00.000Z",
+    };
+
+    expect(prepareTransaction(state, { ...base, toAmount: 0 })).toBeNull();
+    expect(prepareTransaction(state, { ...base, toAmount: Number.NaN })).toBeNull();
+  });
+});
+
 describe("mergeById", () => {
   it("keeps items that only exist locally (a new goal added during the pull window)", () => {
     const local = [makeGoal({ id: "new-goal", name: "Just added" })];
@@ -83,6 +149,64 @@ describe("mergeStates — regression test for the goals-not-saving bug", () => {
     const merged = mergeStates(localWithNewGoal, cloudSnapshot);
     expect(merged.goals).toHaveLength(2);
     expect(merged.goals.some((g) => g.id === "just-added")).toBe(true);
+  });
+
+  it("prefers the latest debt record when the same debt changes on two devices", () => {
+    const local = [{ id: "loan", name: "Loan", type: "loan" as const, balance: 4_000, currency: "KSh", annualInterestRate: 12, minimumPayment: 250, createdAt: "", updatedAt: "2026-12-01T10:00:00.000Z" }];
+    const cloud = [{ id: "loan", name: "Loan", type: "loan" as const, balance: 3_500, currency: "KSh", annualInterestRate: 12, minimumPayment: 250, createdAt: "", updatedAt: "2026-12-02T10:00:00.000Z" }];
+    expect(mergeByUpdatedAt(local, cloud)[0].balance).toBe(3_500);
+  });
+
+  it("merges goal progress history and keeps the latest goal state", () => {
+    const local = makeState({
+      goals: [{
+        id: "career", name: "Career goal", target: 0, saved: 0, deadline: "", createdAt: "",
+        kind: "personal", progress: 20, updatedAt: "2026-12-01T10:00:00.000Z",
+        progressHistory: [{ date: "2026-12-01", progress: 20, updatedAt: "2026-12-01T10:00:00.000Z" }],
+      }],
+    });
+    const cloud = makeState({
+      goals: [{
+        id: "career", name: "Career goal", target: 0, saved: 0, deadline: "", createdAt: "",
+        kind: "personal", progress: 35, updatedAt: "2026-12-02T10:00:00.000Z",
+        progressHistory: [{ date: "2026-12-02", progress: 35, updatedAt: "2026-12-02T10:00:00.000Z" }],
+      }],
+    });
+    const merged = mergeStates(local, cloud).goals[0];
+    expect(merged.progress).toBe(35);
+    expect(merged.progressHistory?.map((entry) => entry.progress)).toEqual([20, 35]);
+  });
+
+  it("merges net-worth snapshots by date and keeps the newest point", () => {
+    const local = makeState({ netWorthSnapshots: [
+      { date: "2026-12-01", netWorth: 100, assets: 120, liabilities: 20, currency: "KSh", missingFxCurrencies: [], recordedAt: "2026-12-01T08:00:00.000Z" },
+    ] });
+    const cloud = makeState({ netWorthSnapshots: [
+      { date: "2026-11-30", netWorth: 80, assets: 100, liabilities: 20, currency: "KSh", missingFxCurrencies: [], recordedAt: "2026-11-30T08:00:00.000Z" },
+      { date: "2026-12-01", netWorth: 110, assets: 130, liabilities: 20, currency: "KSh", missingFxCurrencies: [], recordedAt: "2026-12-01T10:00:00.000Z" },
+    ] });
+    const merged = mergeStates(local, cloud).netWorthSnapshots ?? [];
+    expect(merged.map((snapshot) => snapshot.date)).toEqual(["2026-11-30", "2026-12-01"]);
+    expect(merged[1].netWorth).toBe(110);
+  });
+  it("keeps the most recently updated exchange-rate set across devices", () => {
+    const local = makeState({
+      profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 129 }, updatedAt: "2026-12-01T10:00:00.000Z" } },
+    });
+    const cloud = makeState({
+      profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 }, updatedAt: "2026-12-02T10:00:00.000Z" } },
+    });
+    expect(mergeStates(local, cloud).profile.exchangeRates?.rates.USD).toBe(130);
+  });
+
+  it("merges itemised debt records from both devices", () => {
+    const local = makeState({
+      debts: [{ id: "local-debt", name: "Card", type: "credit_card", balance: 1_000, currency: "KSh", annualInterestRate: 18, minimumPayment: 100, createdAt: "", updatedAt: "" }],
+    });
+    const cloud = makeState({
+      debts: [{ id: "cloud-debt", name: "Loan", type: "loan", balance: 5_000, currency: "KSh", annualInterestRate: 12, minimumPayment: 250, createdAt: "", updatedAt: "" }],
+    });
+    expect(mergeStates(local, cloud).debts?.map((debt) => debt.id).sort()).toEqual(["cloud-debt", "local-debt"]);
   });
 
   it("merges routine and challenge check-ins by their natural date keys across devices", () => {

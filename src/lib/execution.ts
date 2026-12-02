@@ -1,6 +1,8 @@
-import type { ChallengeCheckIn, MissedDayRule, Routine, RoutineCheckIn } from "./personal-os-types";
+import type { ChallengeCheckIn, GrowthItem, MissedDayRule, PersonalOSData, Routine, RoutineCheckIn } from "./personal-os-types";
+import type { Goal } from "./finance-types";
 
 export function getDateKey(date = new Date(), timeZone = "Africa/Nairobi"): string {
+  if (Number.isNaN(date.getTime())) return "";
   try {
     const parts = new Intl.DateTimeFormat("en-CA", {
       timeZone,
@@ -131,6 +133,137 @@ export function calculateChallengeStats(
   };
 }
 
+export interface ExecutionWeekSummary {
+  weekStart: string;
+  weekEnd: string;
+  plannedTasks: number;
+  completedTasks: number;
+  tasksCompletedDuringWeek: number;
+  overdueTasks: number;
+  taskCompletionRate: number;
+  routinesScheduled: number;
+  routinesCompleted: number;
+  routinesSkipped: number;
+  routinesMissed: number;
+  routineCompletionRate: number;
+  challengeCheckIns: number;
+  challengeCompletedDays: number;
+  challengePartialDays: number;
+  challengeMissedDays: number;
+  growthMilestonesCompleted: number;
+  goalProgressUpdates: number;
+  goalProgressChanges: { goalId: string; name: string; previousProgress: number; currentProgress: number; delta: number }[];
+}
+
+function isDateKeyInRange(value: string, start: number, end: number): boolean {
+  const day = dateNumber(value);
+  return Number.isFinite(day) && day >= start && day < end;
+}
+
+function completedItemsInWeek(items: GrowthItem[], start: number, end: number, timeZone: string): number {
+  return items.filter((item) => item.status.toLowerCase() === "completed" && item.completedAt &&
+    isDateKeyInRange(getDateKey(new Date(item.completedAt), timeZone), start, end)).length;
+}
+
+/** Builds the non-financial half of a weekly review from persisted Plan and Growth records. */
+export function computeExecutionWeekSummary(
+  data: PersonalOSData,
+  goals: Goal[],
+  weekStartDate: string,
+  timeZone = "Africa/Nairobi",
+  todayDate = new Date(),
+): ExecutionWeekSummary {
+  const start = dateNumber(weekStartDate);
+  const end = start + 7;
+  const weekEnd = keyFromDateNumber(end - 1);
+  const planned = data.tasks.filter((task) => task.status !== "cancelled" && isDateKeyInRange(task.dueDate, start, end));
+  const completedTasks = planned.filter((task) => {
+    if (!task.done && task.status !== "completed") return false;
+    if (!task.completedAt) return true;
+    const completedAt = Date.parse(task.completedAt);
+    return Number.isFinite(completedAt) && dateNumber(getDateKey(new Date(completedAt), timeZone)) < end;
+  }).length;
+  const completedDuringWeek = data.tasks.filter((task) => task.completedAt &&
+    isDateKeyInRange(getDateKey(new Date(task.completedAt), timeZone), start, end)).length;
+  const legacyCompletedDuringWeek = planned.filter((task) => (task.done || task.status === "completed") && !task.completedAt).length;
+  const overdueTasks = data.tasks.filter((task) => task.status !== "cancelled" && !task.done && task.status !== "completed" && task.dueDate && dateNumber(task.dueDate) < end).length;
+
+  const activeRoutines = data.routines.filter((routine) => routine.active !== false);
+  const routinesScheduled = activeRoutines.reduce((sum, routine) => {
+    const cadence = routine.cadence.toLowerCase();
+    if (cadence === "weekly") return sum + 1;
+    if (cadence === "weekdays") return sum + 5;
+    if (cadence === "custom") return sum + (routine.daysOfWeek ?? []).filter((day) => day >= 1 && day <= 5 || day === 0 || day === 6).length;
+    return sum + 7;
+  }, 0);
+  const routineRecords = data.routineCheckIns.filter((item) => isDateKeyInRange(item.date, start, end));
+  const routineKey = (item: RoutineCheckIn) => {
+    const routine = activeRoutines.find((candidate) => candidate.id === item.routineId);
+    return routine?.cadence.toLowerCase() === "weekly" ? item.routineId : `${item.routineId}:${item.date}`;
+  };
+  const uniqueRoutineRecords = Array.from(new Map([...routineRecords].sort((left, right) => left.date.localeCompare(right.date)).map((item) => [routineKey(item), item])).values());
+  const routinesCompleted = uniqueRoutineRecords.filter((item) => item.status === "completed").length;
+  const routinesSkipped = uniqueRoutineRecords.filter((item) => item.status === "skipped").length;
+  const routinesMissed = uniqueRoutineRecords.filter((item) => item.status === "missed").length;
+
+  const challengeStart = dateNumber(data.challenge.startDate);
+  const challengeEnd = challengeStart + Math.max(1, data.challenge.duration || 1) - 1;
+  const todayNumber = dateNumber(getDateKey(todayDate, timeZone));
+  const challengeRecords = data.challenge.checkIns.filter((item) =>
+    isDateKeyInRange(item.date, start, end) &&
+    dateNumber(item.date) >= challengeStart &&
+    dateNumber(item.date) <= challengeEnd,
+  );
+  const challengeCompletedDays = challengeRecords.filter((item) => item.status === "completed").length;
+  const challengePartialDays = challengeRecords.filter((item) => item.status === "partial").length;
+  const explicitMissedDays = challengeRecords.filter((item) => item.status === "missed").length;
+  const recordedChallengeDates = new Set(challengeRecords.map((item) => item.date));
+  let implicitMissedDays = 0;
+  // Once a challenge has at least one check-in, its fixed calendar window
+  // remains reviewable even if the user pauses it before the window ends.
+  const challengeTracked = data.challenge.active || Boolean(data.challenge.completedAt) || data.challenge.checkIns.length > 0;
+  const firstChallengeDay = challengeTracked ? Math.max(start, challengeStart) : 1;
+  const completedChallengeDay = data.challenge.completedAt ? dateNumber(getDateKey(new Date(data.challenge.completedAt), timeZone)) : todayNumber - 1;
+  const lastChallengeDay = challengeTracked ? Math.min(end - 1, challengeEnd, todayNumber - 1, completedChallengeDay) : 0;
+  for (let day = firstChallengeDay; day <= lastChallengeDay; day++) {
+    if (!recordedChallengeDates.has(keyFromDateNumber(day))) implicitMissedDays += 1;
+  }
+  const challengeMissedDays = explicitMissedDays + implicitMissedDays;
+
+  const growth = data.growth;
+  const growthMilestonesCompleted = [growth.learning, growth.skills, growth.projects, growth.milestones, growth.goals]
+    .reduce((sum, items) => sum + completedItemsInWeek(items, start, end, timeZone), 0);
+
+  const goalProgressChanges = goals.flatMap((goal) => {
+    const history = [...(goal.progressHistory ?? [])].sort((left, right) => left.date.localeCompare(right.date));
+    const previous = history.filter((entry) => dateNumber(entry.date) < start).at(-1);
+    const current = history.filter((entry) => isDateKeyInRange(entry.date, start, end)).at(-1);
+    if (!current || (previous && previous.progress === current.progress)) return [];
+    return [{ goalId: goal.id, name: goal.name, previousProgress: previous?.progress ?? 0, currentProgress: current.progress, delta: current.progress - (previous?.progress ?? 0) }];
+  });
+
+  return {
+    weekStart: weekStartDate,
+    weekEnd,
+    plannedTasks: planned.length,
+    completedTasks,
+    tasksCompletedDuringWeek: completedDuringWeek + legacyCompletedDuringWeek,
+    overdueTasks,
+    taskCompletionRate: planned.length ? Math.round((completedTasks / planned.length) * 100) : 0,
+    routinesScheduled,
+    routinesCompleted,
+    routinesSkipped,
+    routinesMissed,
+    routineCompletionRate: routinesScheduled ? Math.min(100, Math.round((routinesCompleted / routinesScheduled) * 100)) : 0,
+    challengeCheckIns: challengeRecords.length,
+    challengeCompletedDays,
+    challengePartialDays,
+    challengeMissedDays,
+    growthMilestonesCompleted,
+    goalProgressUpdates: goalProgressChanges.length,
+    goalProgressChanges,
+  };
+}
 function weekStart(day: number): number {
   const weekday = new Date(day * 86_400_000).getUTCDay();
   return day - ((weekday + 6) % 7);

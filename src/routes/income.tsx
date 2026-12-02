@@ -3,12 +3,13 @@ import { useId, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { SectionHeader, SectionTitle, StatCard } from "@/components/finance-cards";
 import { useFinance } from "@/lib/finance-store";
-import { formatMoney, computePipelineMetrics, computeSourceAnalytics } from "@/lib/finance-utils";
+import { convertFromBase, formatMoney, computePipelineMetrics, computeSourceAnalytics } from "@/lib/finance-utils";
 import type {
   IncomeOpportunity,
   IncomeSource,
   IncomeSourceStatus,
   OpportunityStatus,
+  Profile,
 } from "@/lib/finance-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -162,6 +163,7 @@ function IncomePage() {
                       key={o.id}
                       opportunity={o}
                       currency={currency}
+                      profile={state.profile}
                       accounts={state.accounts}
                       onUpdate={(patch) => updateOpportunity(o.id, patch)}
                       onRemove={() => removeOpportunity(o.id)}
@@ -215,6 +217,7 @@ function EmptyState({ icon: Icon, text }: { icon: typeof Briefcase; text: string
 function OpportunityRow({
   opportunity: o,
   currency,
+  profile,
   accounts,
   onUpdate,
   onRemove,
@@ -222,7 +225,8 @@ function OpportunityRow({
 }: {
   opportunity: IncomeOpportunity;
   currency: string;
-  accounts: { id: string; name: string }[];
+  profile: Profile;
+  accounts: { id: string; name: string; currency: string }[];
   onUpdate: (patch: Partial<IncomeOpportunity>) => void;
   onRemove: () => void;
   onMarkPaid: (accountId: string) => void;
@@ -264,7 +268,7 @@ function OpportunityRow({
           </Select>
         )}
         {!closed && accounts.length > 0 && (
-          <MarkPaidDialog accounts={accounts} onConfirm={onMarkPaid} />
+          <MarkPaidDialog accounts={accounts} profile={profile} amount={o.amount} onConfirm={onMarkPaid} />
         )}
         {!closed && (
           <button
@@ -288,13 +292,19 @@ function OpportunityRow({
 
 function MarkPaidDialog({
   accounts,
+  profile,
+  amount,
   onConfirm,
 }: {
-  accounts: { id: string; name: string }[];
+  accounts: { id: string; name: string; currency: string }[];
+  profile: Profile;
+  amount: number;
   onConfirm: (accountId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [accountId, setAccountId] = useState(accounts[0]?.id || "");
+  const selectedAccount = accounts.find((account) => account.id === accountId);
+  const canConvert = selectedAccount ? convertFromBase(amount, selectedAccount.currency, profile) !== null : false;
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -321,9 +331,11 @@ function MarkPaidDialog({
             </SelectContent>
           </Select>
           <p className="text-xs text-muted-foreground">
-            This posts an income transaction to that account and marks the opportunity paid.
+            This posts an income transaction to that account and converts the pipeline amount from {profile.currency} into {selectedAccount?.currency ?? profile.currency}.
           </p>
+          {!canConvert && selectedAccount && <p className="text-xs text-coral">Add an exchange rate for {selectedAccount.currency} on the Money page before marking this payment received.</p>}
           <Button
+            disabled={!canConvert}
             onClick={() => {
               onConfirm(accountId);
               setOpen(false);

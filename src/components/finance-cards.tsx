@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { ResponsiveContainer, AreaChart, Area } from "recharts";
 import type { Insight } from "@/lib/finance-utils";
@@ -89,7 +89,7 @@ export function Sparkline({
   height?: number;
 }) {
   const shaped = data.map((y, i) => ({ i, y }));
-  const gradId = `spark-${accent}-${Math.random().toString(36).slice(2, 7)}`;
+  const gradId = `spark-${accent}-${useId().replace(/:/g, "")}`;
   return (
     <div style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
@@ -168,7 +168,7 @@ export function KpiCard({
   return (
     <div
       className={cn(
-        "group relative overflow-hidden bg-surface-elevated shadow-soft transition-all duration-500 hover:shadow-lift hover:-translate-y-0.5",
+        "dashboard-card group relative overflow-hidden bg-surface-elevated shadow-soft transition-all duration-300",
         compact ? "rounded-2xl p-4" : "rounded-3xl p-6",
       )}
     >
@@ -230,7 +230,7 @@ export function StatCard({
 }) {
   const a = accent ?? "ocean";
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-surface-elevated p-6 shadow-soft">
+    <div className="dashboard-card relative overflow-hidden rounded-2xl bg-surface-elevated p-6 shadow-soft">
       <div className={cn("absolute left-0 top-0 h-full w-1", accentDot[a])} />
       <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
         {label}
@@ -316,7 +316,7 @@ export function InsightCard({
         ? "Worth attention"
         : "Observation";
   return (
-    <div className="rounded-2xl bg-surface-elevated p-6 shadow-soft">
+    <div className="dashboard-card rounded-2xl bg-surface-elevated p-6 shadow-soft">
       <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
         <span className={`h-2 w-2 rounded-full ${dot}`} />
         {label}
@@ -346,7 +346,7 @@ export function InsightCard({
         ))}
       </div>
       <p className="mt-4 text-[11px] italic text-muted-foreground">
-        FinanceOS observes and explains. You decide.
+        MoreLifeOS observes and explains. You decide.
       </p>
     </div>
   );

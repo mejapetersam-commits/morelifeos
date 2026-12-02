@@ -7,6 +7,8 @@ import type {
   InstitutionType,
   Transaction,
   TxType,
+  Profile,
+  Debt,
 } from "./finance-types";
 
 export function greeting(now = new Date(), name?: string) {
@@ -61,6 +63,46 @@ export function healthScore(m: FinanceMetrics, hasGoals: boolean): number | null
   return Math.max(0, Math.min(100, s));
 }
 
+/** Returns the current base-currency value of one unit of the supplied currency. */
+export function exchangeRateToBase(currency: string, profile: Profile): number | null {
+  if (currency === profile.currency) return 1;
+  const fx = profile.exchangeRates;
+  if (!fx || fx.baseCurrency !== profile.currency) return null;
+  const rate = fx.rates?.[currency];
+  return typeof rate === "number" && Number.isFinite(rate) && rate > 0 ? rate : null;
+}
+
+export function convertToBase(amount: number, currency: string, profile: Profile): number | null {
+  const rate = exchangeRateToBase(currency, profile);
+  return rate === null ? null : amount * rate;
+}
+
+export function convertFromBase(amount: number, currency: string, profile: Profile): number | null {
+  const rate = exchangeRateToBase(currency, profile);
+  return rate === null ? null : amount / rate;
+}
+
+export function convertBetweenCurrencies(
+  amount: number,
+  fromCurrency: string,
+  toCurrency: string,
+  profile: Profile,
+): number | null {
+  const fromRate = exchangeRateToBase(fromCurrency, profile);
+  const toRate = exchangeRateToBase(toCurrency, profile);
+  return fromRate === null || toRate === null ? null : (amount * fromRate) / toRate;
+}
+
+function transactionToBase(state: FinanceState, transaction: Transaction): number | null {
+  const account = state.accounts.find((item) => item.id === transaction.accountId);
+  const currency = account?.currency ?? state.profile.currency;
+  const snapshotIsCurrent = transaction.exchangeRateBaseCurrency === state.profile.currency;
+  const rate = snapshotIsCurrent && transaction.exchangeRateToBase && transaction.exchangeRateToBase > 0
+    ? transaction.exchangeRateToBase
+    : exchangeRateToBase(currency, state.profile);
+  return rate === null ? null : transaction.amount * rate;
+}
+
 export function formatMoney(amount: number, currency = "KSh") {
   const sign = amount < 0 ? "-" : "";
   const abs = Math.abs(amount);
@@ -84,6 +126,8 @@ export function inPrevMonth(iso: string, ref = new Date()) {
 
 export interface FinanceMetrics {
   netWorth: number;
+  totalAssets: number;
+  totalDebt: number;
   availableCash: number;
   monthIncome: number;
   monthExpenses: number;
@@ -92,22 +136,36 @@ export interface FinanceMetrics {
   prevExpenses: number;
   byCategory: Record<string, number>;
   prevByCategory: Record<string, number>;
+  missingFxCurrencies: string[];
 }
 
 export function computeMetrics(state: FinanceState): FinanceMetrics {
-  const accounts = state.accounts;
-  const availableCash = accounts
-    .filter((a) => a.type !== "investment")
-    .reduce((s, a) => s + a.balance, 0);
-  const invest = accounts.filter((a) => a.type === "investment").reduce((s, a) => s + a.balance, 0);
-  // profile.investments was a rough figure captured once at onboarding,
-  // before the real Investment Accounts feature existed. Counting it here
-  // as well as real investment account balances double-counts — anyone
-  // who onboarded before that feature shipped would see a phantom number
-  // in Net Worth with no account or transaction behind it, and no way to
-  // edit or clear it. Real investment accounts (with a traceable opening
-  // balance) are the source of truth now.
-  const netWorth = availableCash + invest - state.profile.debt;
+  const missingFx = new Set<string>();
+  const accountValue = (account: Account) => {
+    const value = convertToBase(account.balance, account.currency, state.profile);
+    if (value === null) missingFx.add(account.currency);
+    return value ?? 0;
+  };
+  const cashAccounts = state.accounts.filter((account) => account.type !== "investment");
+  // Only tracked cash accounts are a source of truth. The legacy
+  // onboarding savings estimate is not backed by an account or transaction.
+  const availableCash = cashAccounts.reduce((sum, account) => sum + accountValue(account), 0);
+  const invest = state.accounts
+    .filter((account) => account.type === "investment")
+    .reduce((sum, account) => sum + accountValue(account), 0);
+  // profile.investments is a legacy onboarding estimate; actual investment
+  // accounts remain the source of truth to avoid double counting.
+  const itemisedDebt = (state.debts ?? []).reduce((sum, debt) => {
+    const value = convertToBase(debt.balance, debt.currency, state.profile);
+    if (value === null) {
+      missingFx.add(debt.currency);
+      return sum;
+    }
+    return sum + value;
+  }, 0);
+  const totalAssets = availableCash + invest;
+  const totalDebt = state.profile.debt + itemisedDebt;
+  const netWorth = totalAssets - totalDebt;
 
   let monthIncome = 0;
   let monthExpenses = 0;
@@ -116,30 +174,34 @@ export function computeMetrics(state: FinanceState): FinanceMetrics {
   const byCategory: Record<string, number> = {};
   const prevByCategory: Record<string, number> = {};
 
-  for (const t of state.transactions) {
-    // Opening-balance transactions represent money that existed before
-    // tracking started, not real cash flow — including them here would
-    // make account creation look like an income/expense event.
-    if (t.isOpeningBalance) continue;
-    if (inMonth(t.date)) {
-      if (t.type === "income") monthIncome += t.amount;
-      else if (t.type === "expense") {
-        monthExpenses += t.amount;
-        byCategory[t.category] = (byCategory[t.category] || 0) + t.amount;
+  for (const transaction of state.transactions) {
+    if (transaction.isOpeningBalance) continue;
+    const amount = transactionToBase(state, transaction);
+    if (amount === null) {
+      const account = state.accounts.find((item) => item.id === transaction.accountId);
+      if (account) missingFx.add(account.currency);
+      continue;
+    }
+    if (inMonth(transaction.date)) {
+      if (transaction.type === "income") monthIncome += amount;
+      else if (transaction.type === "expense") {
+        monthExpenses += amount;
+        byCategory[transaction.category] = (byCategory[transaction.category] || 0) + amount;
       }
-    } else if (inPrevMonth(t.date)) {
-      if (t.type === "income") prevIncome += t.amount;
-      else if (t.type === "expense") {
-        prevExpenses += t.amount;
-        prevByCategory[t.category] = (prevByCategory[t.category] || 0) + t.amount;
+    } else if (inPrevMonth(transaction.date)) {
+      if (transaction.type === "income") prevIncome += amount;
+      else if (transaction.type === "expense") {
+        prevExpenses += amount;
+        prevByCategory[transaction.category] = (prevByCategory[transaction.category] || 0) + amount;
       }
     }
   }
 
   const savingsRate = monthIncome > 0 ? (monthIncome - monthExpenses) / monthIncome : 0;
-
   return {
     netWorth,
+    totalAssets,
+    totalDebt,
     availableCash,
     monthIncome,
     monthExpenses,
@@ -148,6 +210,7 @@ export function computeMetrics(state: FinanceState): FinanceMetrics {
     prevExpenses,
     byCategory,
     prevByCategory,
+    missingFxCurrencies: Array.from(missingFx).sort(),
   };
 }
 
@@ -162,6 +225,16 @@ export interface Insight {
 export function generateInsights(state: FinanceState, m: FinanceMetrics): Insight[] {
   const out: Insight[] = [];
   const currency = state.profile.currency;
+
+  if (m.missingFxCurrencies.length > 0) {
+    out.push({
+      id: "fx-rates-missing",
+      tone: "attention",
+      observation: `Exchange rates are missing for ${m.missingFxCurrencies.join(", ")}.`,
+      explanation: "Balances and transactions in these currencies are excluded from base-currency totals until you add a rate. Current totals are partial.",
+      options: ["Add the missing exchange rates", "Review foreign-currency accounts"],
+    });
+  }
 
   if (m.monthIncome > 0) {
     if (m.savingsRate >= 0.2) {
@@ -244,6 +317,39 @@ export function generateInsights(state: FinanceState, m: FinanceMetrics): Insigh
     }
   }
 
+  const emergencyFund = computeEmergencyFundCoverage(state, 3);
+  if (emergencyFund.essentialMonthlySpend > 0 && emergencyFund.missingFxCurrencies.length === 0 && (emergencyFund.monthsCovered ?? 0) < 3) {
+    out.push({
+      id: "emergency-fund-gap",
+      tone: "attention",
+      observation: `Your emergency fund covers ${(emergencyFund.monthsCovered ?? 0).toFixed(1)} of 3 target months.`,
+      explanation: `Based on essential budgets, you are ${formatMoney(emergencyFund.shortfall, currency)} short of the selected three-month buffer.`,
+      options: ["Set a monthly emergency-fund contribution", "Review essential budgets", "Protect available cash"],
+    });
+  }
+
+  const highInterestDebts = (state.debts ?? []).filter((debt) => debt.annualInterestRate >= 18);
+  if (highInterestDebts.length > 0) {
+    out.push({
+      id: "high-interest-debt",
+      tone: "attention",
+      observation: `${highInterestDebts.length} debt account(s) have interest rates of 18% or higher.`,
+      explanation: "High-interest balances can erode cash flow quickly. Compare avalanche repayment before increasing lower-return savings.",
+      options: ["Compare avalanche and snowball", "Review minimum payments", "Update outstanding balances"],
+    });
+  }
+
+  const forecast = computeCashFlowForecast(state, 3);
+  const cashShortfall = forecast.historyMonths > 0 && forecast.missingFxCurrencies.length === 0 ? forecast.months.find((month) => month.closingCash < 0) : undefined;
+  if (cashShortfall) {
+    out.push({
+      id: "forecast-cash-shortfall",
+      tone: "attention",
+      observation: `Projected liquid cash becomes negative in ${cashShortfall.month}.`,
+      explanation: "This projection uses recent operating cash flow and probability-weighted pipeline income. Review upcoming spending and expected receipts.",
+      options: ["Review recurring commitments", "Follow up on expected income", "Rebuild the cash-flow forecast"],
+    });
+  }
   if (m.monthIncome > m.prevIncome && m.prevIncome > 0) {
     out.push({
       id: "inc-up",
@@ -270,6 +376,53 @@ export function generateInsights(state: FinanceState, m: FinanceMetrics): Insigh
     });
   }
 
+  const personal = state.personalOS;
+  if (personal) {
+    const timezone = personal.calendar.timezone || "Africa/Nairobi";
+    const dateKey = (date: Date) => {
+      try { return new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date); }
+      catch { return date.toISOString().slice(0, 10); }
+    };
+    const todayKey = dateKey(new Date());
+    const overdueTasks = personal.tasks.filter((task) => task.dueDate && task.dueDate < todayKey && !task.done && task.status !== "completed" && task.status !== "cancelled");
+    if (overdueTasks.length > 0) {
+      out.push({
+        id: "execution-overdue-tasks",
+        tone: "attention",
+        observation: `${overdueTasks.length} task(s) are overdue.`,
+        explanation: "Unreviewed overdue tasks make the daily plan less reliable. Reschedule, complete, or cancel them deliberately.",
+        options: ["Review overdue tasks", "Rebuild today’s priorities", "Reschedule blocked work"],
+      });
+    }
+    const weekAgo = new Date();
+    weekAgo.setDate(weekAgo.getDate() - 7);
+    const weekAgoKey = dateKey(weekAgo);
+    const missedRoutineCheckIns = personal.routineCheckIns.filter((item) => item.date >= weekAgoKey && item.date <= todayKey && item.status === "missed");
+    if (missedRoutineCheckIns.length >= 3) {
+      out.push({
+        id: "execution-routine-consistency",
+        tone: "attention",
+        observation: `${missedRoutineCheckIns.length} routine check-ins were missed in the last seven days.`,
+        explanation: "The current routine load may not fit the available time. Reduce or reschedule commitments rather than repeatedly carrying them forward.",
+        options: ["Review active routines", "Reduce the daily commitment load", "Adjust routine schedules"],
+      });
+    }
+    const staleGoals = state.goals.filter((goal) => {
+      if (!["active", "in progress"].includes((goal.status ?? "").toLowerCase())) return false;
+      const lastProgress = goal.progressHistory?.at(-1)?.date ?? goal.createdAt.slice(0, 10);
+      const age = (new Date(todayKey).getTime() - new Date(lastProgress).getTime()) / 86_400_000;
+      return Number.isFinite(age) && age >= 14;
+    });
+    if (staleGoals.length > 0) {
+      out.push({
+        id: "growth-stale-goals",
+        tone: "attention",
+        observation: `${staleGoals.length} active goal(s) have had no progress update for at least two weeks.`,
+        explanation: "A goal without a next action tends to become background noise. Choose a small milestone or deliberately pause it.",
+        options: ["Review inactive goals", "Create a next milestone", "Pause goals that no longer matter"],
+      });
+    }
+  }
   if (out.length === 0) {
     out.push({
       id: "quiet",
@@ -284,7 +437,7 @@ export function generateInsights(state: FinanceState, m: FinanceMetrics): Insigh
   return out;
 }
 
-export function monthlySeries(txs: Transaction[], months = 6) {
+export function monthlySeries(txs: Transaction[], months = 6, accounts: Account[] = [], profile?: Profile) {
   const now = new Date();
   const out: { label: string; income: number; expenses: number; net: number }[] = [];
   for (let i = months - 1; i >= 0; i--) {
@@ -295,8 +448,17 @@ export function monthlySeries(txs: Transaction[], months = 6) {
       if (t.isOpeningBalance) continue;
       const td = new Date(t.date);
       if (td.getFullYear() === d.getFullYear() && td.getMonth() === d.getMonth()) {
-        if (t.type === "income") inc += t.amount;
-        else if (t.type === "expense") exp += t.amount;
+        const account = accounts.find((item) => item.id === t.accountId);
+        const snapshotIsCurrent = profile && t.exchangeRateBaseCurrency === profile.currency;
+        const rate = !profile
+          ? 1
+          : snapshotIsCurrent && t.exchangeRateToBase && t.exchangeRateToBase > 0
+            ? t.exchangeRateToBase
+            : exchangeRateToBase(account?.currency ?? profile.currency, profile);
+        if (rate === null) continue;
+        const amount = t.amount * rate;
+        if (t.type === "income") inc += amount;
+        else if (t.type === "expense") exp += amount;
       }
     }
     out.push({
@@ -359,6 +521,7 @@ export interface InvestmentSummary {
   weightedAvgReturn: number; // percent
   projected: { years: number; value: number }[];
   byInstitutionType: { name: string; value: number }[];
+  missingFxCurrencies: string[];
 }
 
 const INSTITUTION_LABELS: Record<InstitutionType, string> = {
@@ -376,35 +539,156 @@ export function institutionLabel(t?: InstitutionType) {
 }
 
 export function computeInvestmentSummary(state: FinanceState): InvestmentSummary {
-  const accounts = state.accounts.filter((a) => a.type === "investment");
-  const totalInvested = accounts.reduce((s, a) => s + a.balance, 0);
-  const weightedAvgReturn =
-    totalInvested > 0
-      ? accounts.reduce((s, a) => s + a.balance * (a.expectedAnnualReturn || 0), 0) / totalInvested
-      : 0;
+  const accounts = state.accounts.filter((account) => account.type === "investment");
+  const missingFx = new Set<string>();
+  const converted = accounts.map((account) => {
+    const value = convertToBase(account.balance, account.currency, state.profile);
+    if (value === null) missingFx.add(account.currency);
+    return { account, baseValue: value ?? 0 };
+  });
+  const totalInvested = converted.reduce((sum, item) => sum + item.baseValue, 0);
+  const weightedAvgReturn = totalInvested > 0
+    ? converted.reduce((sum, item) => sum + item.baseValue * (item.account.expectedAnnualReturn || 0), 0) / totalInvested
+    : 0;
 
   const horizons = [1, 5, 10];
   const projected = horizons.map((years) => ({
     years,
-    value: accounts.reduce(
-      (s, a) =>
-        s + futureValue(a.balance, a.expectedAnnualReturn || 0, years, a.compoundingFrequency),
-      0,
-    ),
+    value: converted.reduce((sum, item) => {
+      const future = futureValue(
+        item.account.balance,
+        item.account.expectedAnnualReturn || 0,
+        years,
+        item.account.compoundingFrequency,
+      );
+      const convertedFuture = convertToBase(future, item.account.currency, state.profile);
+      return sum + (convertedFuture ?? 0);
+    }, 0),
   }));
 
   const byType = new Map<string, number>();
-  for (const a of accounts) {
-    const label = institutionLabel(a.institutionType);
-    byType.set(label, (byType.get(label) || 0) + a.balance);
+  for (const item of converted) {
+    const label = institutionLabel(item.account.institutionType);
+    byType.set(label, (byType.get(label) || 0) + item.baseValue);
   }
   const byInstitutionType = Array.from(byType.entries())
     .map(([name, value]) => ({ name, value }))
-    .sort((a, b) => b.value - a.value);
+    .sort((left, right) => right.value - left.value);
 
-  return { accounts, totalInvested, weightedAvgReturn, projected, byInstitutionType };
+  return {
+    accounts,
+    totalInvested,
+    weightedAvgReturn,
+    projected,
+    byInstitutionType,
+    missingFxCurrencies: Array.from(missingFx).sort(),
+  };
 }
 
+export interface DebtPayoffPlan {
+  strategy: "snowball" | "avalanche";
+  monthsToPayoff: number | null;
+  payoffDate: string | null;
+  totalInterest: number;
+  totalPaid: number;
+  schedule: { month: number; remaining: number; interest: number; paid: number }[];
+  missingFxCurrencies: string[];
+}
+
+/** Projects debt repayment in the profile currency using fixed monthly minimums and optional extra payment. */
+export function calculateDebtPayoffPlan(
+  debts: Debt[],
+  profile: Profile,
+  extraMonthlyPayment = 0,
+  strategy: "snowball" | "avalanche" = "avalanche",
+  startDate = new Date(),
+): DebtPayoffPlan {
+  const missingFx = new Set<string>();
+  const balances = debts.map((debt) => {
+    const balance = convertToBase(debt.balance, debt.currency, profile);
+    const minimum = convertToBase(debt.minimumPayment, debt.currency, profile);
+    if (balance === null || minimum === null) missingFx.add(debt.currency);
+    return {
+      id: debt.id,
+      balance: Math.max(0, balance ?? 0),
+      minimum: Math.max(0, minimum ?? 0),
+      annualInterestRate: Math.max(0, debt.annualInterestRate || 0),
+    };
+  }).filter((debt) => debt.balance > 0);
+  const schedule: DebtPayoffPlan["schedule"] = [];
+  if (missingFx.size > 0) {
+    return {
+      strategy,
+      monthsToPayoff: null,
+      payoffDate: null,
+      totalInterest: 0,
+      totalPaid: 0,
+      schedule,
+      missingFxCurrencies: Array.from(missingFx).sort(),
+    };
+  }
+  let totalInterest = 0;
+  let totalPaid = 0;
+  let monthsToPayoff: number | null = balances.length === 0 && missingFx.size === 0 ? 0 : null;
+
+  if (balances.length === 0) {
+    return { strategy, monthsToPayoff, payoffDate: monthsToPayoff === 0 ? startDate.toISOString() : null, totalInterest, totalPaid, schedule, missingFxCurrencies: Array.from(missingFx).sort() };
+  }
+
+  const extra = Math.max(0, Number.isFinite(extraMonthlyPayment) ? extraMonthlyPayment : 0);
+  for (let month = 1; month <= 600; month++) {
+    const openingBalance = balances.reduce((sum, debt) => sum + debt.balance, 0);
+    let monthInterest = 0;
+    let monthPaid = 0;
+    let rolledOverMinimum = 0;
+    for (const debt of balances) {
+      const interest = debt.balance * (debt.annualInterestRate / 1200);
+      debt.balance += interest;
+      monthInterest += interest;
+      totalInterest += interest;
+      const payment = Math.min(debt.balance, debt.minimum);
+      debt.balance -= payment;
+      rolledOverMinimum += debt.minimum - payment;
+      monthPaid += payment;
+      totalPaid += payment;
+    }
+
+    // Keep the total monthly debt budget constant as individual debts are cleared.
+    let extraRemaining = extra + rolledOverMinimum;
+    const priority = balances.filter((debt) => debt.balance > 0.01).sort((left, right) =>
+      strategy === "snowball"
+        ? left.balance - right.balance
+        : right.annualInterestRate - left.annualInterestRate,
+    );
+    for (const debt of priority) {
+      if (extraRemaining <= 0) break;
+      const payment = Math.min(debt.balance, extraRemaining);
+      debt.balance -= payment;
+      extraRemaining -= payment;
+      monthPaid += payment;
+      totalPaid += payment;
+    }
+
+    const remaining = balances.reduce((sum, debt) => sum + debt.balance, 0);
+    schedule.push({ month, remaining, interest: monthInterest, paid: monthPaid });
+    if (remaining <= 0.01) {
+      monthsToPayoff = month;
+      break;
+    }
+    if (remaining >= openingBalance - 0.001) break;
+  }
+
+  const payoffDate = monthsToPayoff === null ? null : (() => {
+    const date = new Date(startDate);
+    const day = date.getDate();
+    date.setDate(1);
+    date.setMonth(date.getMonth() + monthsToPayoff);
+    const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+    date.setDate(Math.min(day, lastDay));
+    return date.toISOString();
+  })();
+  return { strategy, monthsToPayoff, payoffDate, totalInterest, totalPaid, schedule, missingFxCurrencies: Array.from(missingFx).sort() };
+}
 // ─── Income Pipeline ───────────────────────────────────────────────────
 
 export interface PipelineMetrics {
@@ -425,7 +709,7 @@ export function computePipelineMetrics(state: FinanceState): PipelineMetrics {
         o.status === "negotiating" ||
         o.status === "confirmed",
     )
-    .reduce((s, o) => s + o.amount, 0);
+    .reduce((s, o) => s + o.amount * Math.max(0, Math.min(100, o.probability)) / 100, 0);
   const confirmed = opps.filter((o) => o.status === "confirmed").reduce((s, o) => s + o.amount, 0);
   const collected = opps.filter((o) => o.status === "paid").reduce((s, o) => s + o.amount, 0);
   const lost = opps.filter((o) => o.status === "cancelled").reduce((s, o) => s + o.amount, 0);
@@ -438,8 +722,8 @@ export function computePipelineMetrics(state: FinanceState): PipelineMetrics {
 
 // ─── Income Sources ────────────────────────────────────────────────────
 
-function sumInRange(txs: Transaction[], sourceId: string, start: Date, end: Date) {
-  return txs
+function sumInRange(state: FinanceState, sourceId: string, start: Date, end: Date) {
+  return state.transactions
     .filter(
       (t) =>
         t.type === "income" &&
@@ -447,7 +731,7 @@ function sumInRange(txs: Transaction[], sourceId: string, start: Date, end: Date
         new Date(t.date) >= start &&
         new Date(t.date) < end,
     )
-    .reduce((s, t) => s + t.amount, 0);
+    .reduce((sum, transaction) => sum + (transactionToBase(state, transaction) ?? 0), 0);
 }
 
 export interface SourceAnalytics {
@@ -472,7 +756,7 @@ export function computeSourceAnalytics(state: FinanceState): SourceAnalytics[] {
   const farPast = new Date(2000, 0, 1);
 
   const totalThisMonth = state.incomeSources.reduce(
-    (s, src) => s + sumInRange(state.transactions, src.id, monthStart, nextMonthStart),
+    (s, src) => s + sumInRange(state, src.id, monthStart, nextMonthStart),
     0,
   );
 
@@ -485,14 +769,14 @@ export function computeSourceAnalytics(state: FinanceState): SourceAnalytics[] {
   }
 
   const base = state.incomeSources.map((source) => {
-    const thisMonth = sumInRange(state.transactions, source.id, monthStart, nextMonthStart);
-    const lastMonth = sumInRange(state.transactions, source.id, lastMonthStart, monthStart);
-    const allTime = sumInRange(state.transactions, source.id, farPast, new Date(2100, 0, 1));
-    const ytd = sumInRange(state.transactions, source.id, yearStart, yearEnd);
+    const thisMonth = sumInRange(state, source.id, monthStart, nextMonthStart);
+    const lastMonth = sumInRange(state, source.id, lastMonthStart, monthStart);
+    const allTime = sumInRange(state, source.id, farPast, new Date(2100, 0, 1));
+    const ytd = sumInRange(state, source.id, yearStart, yearEnd);
     const momGrowthPct = lastMonth > 0 ? ((thisMonth - lastMonth) / lastMonth) * 100 : null;
     const pctContributionThisMonth = totalThisMonth > 0 ? (thisMonth / totalThisMonth) * 100 : 0;
     const monthlyAmounts = monthWindows.map(([s, e]) =>
-      sumInRange(state.transactions, source.id, s, e),
+      sumInRange(state, source.id, s, e),
     );
     return {
       source,
@@ -819,6 +1103,7 @@ export interface SafeToSpendResult {
   goalReserve: number;
   safeToSpend: number;
   windowDays: number;
+  missingFxCurrencies: string[];
 }
 
 function monthsUntil(deadline: string, now: Date): number | null {
@@ -845,13 +1130,23 @@ export function computeSafeToSpend(
   const now = new Date();
   const windowEnd = new Date(now.getTime() + windowDays * 24 * 60 * 60 * 1000);
 
+  const missingFx = new Set<string>();
   const upcomingBills = state.recurring
     .filter((r) => r.active && r.type === "expense")
     .filter((r) => {
       const due = new Date(r.nextDate);
       return due >= now && due <= windowEnd;
     })
-    .reduce((s, r) => s + r.amount, 0);
+    .reduce((sum, recurring) => {
+      const account = state.accounts.find((item) => item.id === recurring.accountId);
+      const currency = account?.currency ?? state.profile.currency;
+      const converted = convertToBase(recurring.amount, currency, state.profile);
+      if (converted === null) {
+        missingFx.add(currency);
+        return sum;
+      }
+      return sum + converted;
+    }, 0);
 
   const goalReserve = state.goals.filter(isFinancialGoal).reduce((s, g) => {
     const remaining = Math.max(0, g.target - g.saved);
@@ -863,9 +1158,121 @@ export function computeSafeToSpend(
 
   const safeToSpend = liquidBalance - upcomingBills - goalReserve;
 
-  return { liquidBalance, upcomingBills, goalReserve, safeToSpend, windowDays };
+  return { liquidBalance, upcomingBills, goalReserve, safeToSpend, windowDays, missingFxCurrencies: Array.from(missingFx).sort() };
 }
 
+export interface EmergencyFundCoverage {
+  essentialMonthlySpend: number;
+  liquidCash: number;
+  monthsCovered: number | null;
+  targetMonths: number;
+  targetAmount: number;
+  shortfall: number;
+  missingFxCurrencies: string[];
+}
+
+/** Uses only budgets explicitly marked essential; it does not guess which spending is essential. */
+export function computeEmergencyFundCoverage(state: FinanceState, targetMonths = 3): EmergencyFundCoverage {
+  const essentialMonthlySpend = state.budgets.filter((budget) => budget.essential).reduce((sum, budget) => sum + budget.monthlyLimit, 0);
+  const metrics = computeMetrics(state);
+  const target = Number.isFinite(targetMonths) ? Math.max(1, targetMonths) : 3;
+  const targetAmount = essentialMonthlySpend * target;
+  return {
+    essentialMonthlySpend,
+    liquidCash: metrics.availableCash,
+    monthsCovered: essentialMonthlySpend > 0 ? metrics.availableCash / essentialMonthlySpend : null,
+    targetMonths: target,
+    targetAmount,
+    shortfall: essentialMonthlySpend > 0 ? Math.max(0, targetAmount - metrics.availableCash) : 0,
+    missingFxCurrencies: metrics.missingFxCurrencies,
+  };
+}
+
+export interface CashFlowForecastMonth {
+  month: string;
+  baselineIncome: number;
+  pipelineIncome: number;
+  projectedIncome: number;
+  projectedExpenses: number;
+  projectedNet: number;
+  closingCash: number;
+}
+
+export interface CashFlowForecast {
+  months: CashFlowForecastMonth[];
+  averageMonthlyIncome: number;
+  averageMonthlyExpenses: number;
+  historyMonths: number;
+  startingCash: number;
+  missingFxCurrencies: string[];
+}
+
+/**
+ * Projects cash using the average of up to three completed months of actual
+ * income/expenses, then adds probability-weighted pipeline income by expected date.
+ * Transfers and investment movements are excluded from operating cash flow.
+ */
+export function computeCashFlowForecast(state: FinanceState, horizon = 3, now = new Date()): CashFlowForecast {
+  const missingFx = new Set<string>(computeMetrics(state).missingFxCurrencies);
+  const history = Array.from({ length: 3 }, (_, index) => {
+    const start = new Date(now.getFullYear(), now.getMonth() - index - 1, 1);
+    const end = new Date(now.getFullYear(), now.getMonth() - index, 1);
+    let income = 0;
+    let expenses = 0;
+    let hasData = false;
+    for (const transaction of state.transactions) {
+      if (transaction.isOpeningBalance) continue;
+      const date = new Date(transaction.date);
+      if (date < start || date >= end) continue;
+      if (transaction.type !== "income" && transaction.type !== "expense") continue;
+      hasData = true;
+      const amount = transactionToBase(state, transaction);
+      if (amount === null) {
+        const account = state.accounts.find((item) => item.id === transaction.accountId);
+        if (account) missingFx.add(account.currency);
+        continue;
+      }
+      if (transaction.type === "income") income += amount;
+      else expenses += amount;
+    }
+    return { income, expenses, hasData };
+  });
+  const activeHistory = history.filter((month) => month.hasData);
+  const historyMonths = activeHistory.length;
+  const averageMonthlyIncome = historyMonths ? activeHistory.reduce((sum, month) => sum + month.income, 0) / historyMonths : 0;
+  const averageMonthlyExpenses = historyMonths ? activeHistory.reduce((sum, month) => sum + month.expenses, 0) / historyMonths : 0;
+  const startingCash = computeMetrics(state).availableCash;
+  let closingCash = startingCash;
+  const months: CashFlowForecastMonth[] = [];
+
+  const forecastHorizon = Number.isFinite(horizon) ? Math.max(1, Math.min(12, Math.floor(horizon))) : 3;
+  for (let index = 1; index <= forecastHorizon; index++) {
+    const start = new Date(now.getFullYear(), now.getMonth() + index, 1);
+    const end = new Date(now.getFullYear(), now.getMonth() + index + 1, 1);
+    const pipelineIncome = state.opportunities
+      .filter((opportunity) => ["idea", "quoted", "negotiating", "confirmed"].includes(opportunity.status))
+      .filter((opportunity) => {
+        const expected = new Date(opportunity.expectedDate);
+        return opportunity.expectedDate && !Number.isNaN(expected.getTime()) && expected >= start && expected < end;
+      })
+      .reduce((sum, opportunity) => sum + opportunity.amount * Math.max(0, Math.min(100, opportunity.probability)) / 100, 0);
+    const projectedIncome = averageMonthlyIncome + pipelineIncome;
+    const projectedExpenses = averageMonthlyExpenses;
+    const projectedNet = projectedIncome - projectedExpenses;
+    closingCash += projectedNet;
+    months.push({
+      month: start.toLocaleDateString("en", { month: "short", year: "numeric" }),
+      baselineIncome: averageMonthlyIncome,
+      pipelineIncome,
+      projectedIncome,
+      projectedExpenses,
+      projectedNet,
+      closingCash,
+    });
+  }
+
+  return { months, averageMonthlyIncome, averageMonthlyExpenses, historyMonths, startingCash, missingFxCurrencies: Array.from(missingFx).sort() };
+}
 // ─── Weekly review context ─────────────────────────────────────────────
 
 export interface WeekSummary {
@@ -875,6 +1282,8 @@ export interface WeekSummary {
   topCategory: string | null;
   topCategoryAmount: number;
   txCount: number;
+  goalContributions: { goalId: string; goalName: string; amount: number }[];
+  missingFxCurrencies: string[];
 }
 
 /** What actually happened in the 7 days starting at weekStart — the data context a review should be reflecting on, not a blank page. */
@@ -890,14 +1299,35 @@ export function computeWeekSummary(state: FinanceState, weekStart: Date): WeekSu
     return d >= start && d < end;
   });
 
-  const income = txs.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
-  const expenses = txs.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
+  const missingFx = new Set<string>();
+  const converted = txs.map((transaction) => {
+    const amount = transactionToBase(state, transaction);
+    if (amount === null) {
+      const account = state.accounts.find((item) => item.id === transaction.accountId);
+      if (account) missingFx.add(account.currency);
+    }
+    return { transaction, amount: amount ?? 0 };
+  });
+  const income = converted.filter((item) => item.transaction.type === "income").reduce((sum, item) => sum + item.amount, 0);
+  const expenses = converted.filter((item) => item.transaction.type === "expense").reduce((sum, item) => sum + item.amount, 0);
 
   const byCategory = new Map<string, number>();
-  for (const t of txs) {
-    if (t.type !== "expense") continue;
-    byCategory.set(t.category, (byCategory.get(t.category) || 0) + t.amount);
+  for (const item of converted) {
+    if (item.transaction.type !== "expense") continue;
+    const category = item.transaction.category;
+    byCategory.set(category, (byCategory.get(category) || 0) + item.amount);
   }
+  const goalContributionMap = new Map<string, number>();
+  for (const item of converted) {
+    if (item.transaction.type !== "expense" || !item.transaction.goalId || item.amount <= 0) continue;
+    goalContributionMap.set(item.transaction.goalId, (goalContributionMap.get(item.transaction.goalId) ?? 0) + item.amount);
+  }
+  const goalContributions = Array.from(goalContributionMap.entries()).map(([goalId, amount]) => ({
+    goalId,
+    goalName: state.goals.find((goal) => goal.id === goalId)?.name ?? "Archived goal",
+    amount,
+  }));
+
   let topCategory: string | null = null;
   let topCategoryAmount = 0;
   for (const [cat, amt] of byCategory) {
@@ -914,5 +1344,7 @@ export function computeWeekSummary(state: FinanceState, weekStart: Date): WeekSu
     topCategory,
     topCategoryAmount,
     txCount: txs.length,
+    goalContributions,
+    missingFxCurrencies: Array.from(missingFx).sort(),
   };
 }

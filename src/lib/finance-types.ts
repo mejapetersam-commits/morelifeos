@@ -42,7 +42,13 @@ export interface Transaction {
   amount: number;
   category: Category | string;
   accountId: string;
+  goalId?: string;
   toAccountId?: string;
+  /** Amount credited to the destination account for cross-currency transfers. */
+  toAmount?: number;
+  /** FX rate snapshot: base-currency units per 1 unit of the source account currency. */
+  exchangeRateToBase?: number;
+  exchangeRateBaseCurrency?: string;
   date: string; // ISO
   description?: string;
   /** For income transactions only — which income source this came from. */
@@ -60,6 +66,12 @@ export type GoalKind = "financial" | "personal";
 export type GoalCategory = "Financial" | "Personal" | "Career" | "Health" | "Learning" | "Business" | "Custom";
 export type GoalStatus = "Not started" | "Active" | "In progress" | "Paused" | "Completed" | "Archived";
 
+export interface GoalProgressEntry {
+  date: string;
+  progress: number;
+  updatedAt?: string;
+}
+
 export interface Goal {
   id: string;
   name: string;
@@ -75,10 +87,47 @@ export interface Goal {
   progress?: number;
   /** Original GrowthItem ID, used to make the legacy migration idempotent. */
   sourceId?: string;
+  progressHistory?: GoalProgressEntry[];
+  updatedAt?: string;
 }
 
 export function isFinancialGoal(goal: Goal): boolean {
   return goal.kind !== "personal";
+}
+
+export interface ReviewFinanceSnapshot {
+  weekStart: string;
+  weekEnd: string;
+  income: number;
+  expenses: number;
+  net: number;
+  topCategory: string | null;
+  topCategoryAmount: number;
+  txCount: number;
+  goalContributions: { goalId: string; goalName: string; amount: number }[];
+  missingFxCurrencies: string[];
+}
+
+export interface ReviewExecutionSnapshot {
+  weekStart: string;
+  weekEnd: string;
+  plannedTasks: number;
+  completedTasks: number;
+  tasksCompletedDuringWeek: number;
+  overdueTasks: number;
+  taskCompletionRate: number;
+  routinesScheduled: number;
+  routinesCompleted: number;
+  routinesSkipped: number;
+  routinesMissed: number;
+  routineCompletionRate: number;
+  challengeCheckIns: number;
+  challengeCompletedDays: number;
+  challengePartialDays: number;
+  challengeMissedDays: number;
+  growthMilestonesCompleted: number;
+  goalProgressUpdates: number;
+  goalProgressChanges: { goalId: string; name: string; previousProgress: number; currentProgress: number; delta: number }[];
 }
 
 export interface Review {
@@ -89,6 +138,9 @@ export interface Review {
   learned: string;
   focus: string;
   createdAt: string;
+  /** Frozen metrics at the time the review was saved, so later edits do not rewrite history. */
+  financeSnapshot?: ReviewFinanceSnapshot;
+  executionSnapshot?: ReviewExecutionSnapshot;
 }
 
 export type DecisionOutcome = "good" | "mixed" | "bad";
@@ -107,8 +159,30 @@ export interface Decision {
   createdAt: string;
 }
 
+export interface ExchangeRateSet {
+  /** Currency all rates are expressed in. Each rate is base-currency units per 1 unit of foreign currency. */
+  baseCurrency: string;
+  rates: Record<string, number>;
+  updatedAt?: string;
+}
+
+export interface Debt {
+  id: string;
+  name: string;
+  lender?: string;
+  type: "loan" | "credit_card" | "sacco" | "other";
+  balance: number;
+  currency: string;
+  annualInterestRate: number;
+  minimumPayment: number;
+  dueDay?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Profile {
   currency: string;
+  exchangeRates?: ExchangeRateSet;
   monthlyIncome: number;
   fixedExpenses: number;
   variableExpenses: number;
@@ -123,6 +197,8 @@ export interface Budget {
   id: string;
   category: Category | string;
   monthlyLimit: number;
+  /** Included in emergency-fund coverage calculations. */
+  essential?: boolean;
 }
 
 export type RecurrenceFrequency = "weekly" | "monthly";
@@ -193,6 +269,8 @@ export interface InboxItem {
   status: InboxItemStatus;
   createdAt: string;
   archivedAt?: string;
+  convertedAt?: string;
+  convertedTo?: { type: "task" | "goal" | "transaction"; id: string };
 }
 
 /**
@@ -210,6 +288,16 @@ export interface Allocation {
   updatedAt: string;
 }
 
+export interface NetWorthSnapshot {
+  date: string;
+  netWorth: number;
+  assets: number;
+  liabilities: number;
+  currency: string;
+  missingFxCurrencies: string[];
+  recordedAt: string;
+}
+
 export interface FinanceState {
   profile: Profile;
   accounts: Account[];
@@ -225,4 +313,8 @@ export interface FinanceState {
   allocations: Allocation[];
   /** Planning and growth data shares the authenticated finance sync document. */
   personalOS?: PersonalOSData;
+  /** Individual liabilities; profile.debt remains the legacy unitemised liability total. */
+  debts?: Debt[];
+  /** Daily account-level net-worth snapshots, updated when financial data changes. */
+  netWorthSnapshots?: NetWorthSnapshot[];
 }

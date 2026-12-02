@@ -13,19 +13,22 @@ import type {
   Budget,
   Decision,
   DecisionOutcome,
+  Debt,
   FinanceState,
   Goal,
   IncomeOpportunity,
   IncomeSource,
   InboxItem,
+  NetWorthSnapshot,
   Profile,
   RecurringTransaction,
   Review,
   Transaction,
 } from "./finance-types";
 import { pruneAllocations, validateAllocation } from "./allocations";
+import { computeMetrics, convertBetweenCurrencies, convertFromBase, convertToBase, exchangeRateToBase } from "./finance-utils";
 import { useSession } from "./auth-client";
-import { createDefaultPersonalOS, mergeLegacyPersonalOS, type GrowthItem, type PersonalOSData } from "./personal-os-types";
+import { createDefaultPersonalOS, mergeLegacyPersonalOS, type GrowthItem, type PersonalOSData, type PlanTask } from "./personal-os-types";
 
 const STORAGE_KEY = "financeos:v1";
 const LEGACY_STORAGE_KEY = STORAGE_KEY;
@@ -34,6 +37,7 @@ const LEGACY_PERSONAL_OS_KEY = "morelifeos:personal-os:v1";
 
 const defaultProfile: Profile = {
   currency: "KSh",
+  exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1 } },
   monthlyIncome: 0,
   fixedExpenses: 0,
   variableExpenses: 0,
@@ -78,6 +82,10 @@ function normalizeFinanceState(value: unknown): FinanceState {
       ...defaultProfile,
       ...(parsed.profile ?? {}),
       vision: Array.isArray(parsed.profile?.vision) ? parsed.profile.vision : [],
+      exchangeRates: parsed.profile?.exchangeRates ?? {
+        baseCurrency: parsed.profile?.currency ?? defaultProfile.currency,
+        rates: { [parsed.profile?.currency ?? defaultProfile.currency]: 1 },
+      },
     },
     accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
     transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
@@ -90,6 +98,8 @@ function normalizeFinanceState(value: unknown): FinanceState {
     inbox: Array.isArray(parsed.inbox) ? parsed.inbox : [],
     decisions: Array.isArray(parsed.decisions) ? parsed.decisions : [],
     allocations: Array.isArray(parsed.allocations) ? parsed.allocations : [],
+    debts: Array.isArray(parsed.debts) ? parsed.debts : [],
+    netWorthSnapshots: Array.isArray(parsed.netWorthSnapshots) ? parsed.netWorthSnapshots : [],
     personalOS: personal
       ? {
           ...personalDefaults,
@@ -123,6 +133,8 @@ const defaultState: FinanceState = {
   inbox: [],
   decisions: [],
   allocations: [],
+  debts: [],
+  netWorthSnapshots: [],
   personalOS: createDefaultPersonalOS(),
 };
 
@@ -174,9 +186,15 @@ interface Ctx {
   updateInboxItem: (id: string, patch: Partial<InboxItem>) => void;
   archiveInboxItem: (id: string) => void;
   removeInboxItem: (id: string) => void;
+  convertInboxItemToTask: (id: string, task: Omit<PlanTask, "id">) => void;
+  convertInboxItemToGoal: (id: string, goal: Omit<Goal, "id" | "createdAt">) => void;
+  convertInboxItemToExpense: (id: string, transaction: Omit<Transaction, "id">) => void;
   addDecision: (d: Omit<Decision, "id" | "createdAt">) => void;
   recordDecisionOutcome: (id: string, outcome: DecisionOutcome, note?: string) => void;
   removeDecision: (id: string) => void;
+  addDebt: (debt: Omit<Debt, "id" | "createdAt" | "updatedAt">) => void;
+  updateDebt: (id: string, patch: Partial<Debt>) => void;
+  removeDebt: (id: string) => void;
   /** Assigns (does NOT move) money from an account to a goal. amount <= 0 removes the allocation. Rejects over-allocation. */
   setAllocation: (goalId: string, accountId: string, amount: number) => void;
   removeAllocation: (id: string) => void;
@@ -202,7 +220,7 @@ function accountDelta(tx: Pick<Transaction, "type" | "amount">) {
       : 0;
 }
 
-function applyTxToAccounts(accounts: Account[], tx: Transaction): Account[] {
+export function applyTxToAccounts(accounts: Account[], tx: Transaction): Account[] {
   return accounts.map((a) => {
     if (a.id === tx.accountId) {
       return { ...a, balance: a.balance + accountDelta(tx) };
@@ -212,12 +230,47 @@ function applyTxToAccounts(accounts: Account[], tx: Transaction): Account[] {
     // a transfer into an investment-type account, so the destination
     // account needs the same credit a transfer would get.
     if ((tx.type === "transfer" || tx.type === "investment") && a.id === tx.toAccountId) {
-      return { ...a, balance: a.balance + tx.amount };
+      return { ...a, balance: a.balance + (tx.toAmount ?? tx.amount) };
     }
     return a;
   });
 }
 
+export function prepareTransaction(state: FinanceState, transaction: Transaction): Transaction | null {
+  if (!Number.isFinite(transaction.amount) || transaction.amount <= 0) return null;
+  const source = state.accounts.find((account) => account.id === transaction.accountId);
+  if (!source) return null;
+  const sourceCurrency = source.currency;
+  const sourceRate = exchangeRateToBase(sourceCurrency, state.profile);
+  let toAmount = transaction.toAmount;
+
+  if (transaction.type === "transfer" || transaction.type === "investment") {
+    if (!transaction.toAccountId || transaction.toAccountId === transaction.accountId) return null;
+    const destination = state.accounts.find((account) => account.id === transaction.toAccountId);
+    if (!destination) return null;
+    if (toAmount === undefined) {
+      toAmount = convertBetweenCurrencies(transaction.amount, sourceCurrency, destination.currency, state.profile) ?? undefined;
+    }
+    if (toAmount === undefined || !Number.isFinite(toAmount) || toAmount <= 0) return null;
+  }
+
+  return {
+    ...transaction,
+    toAmount,
+    exchangeRateToBase: transaction.exchangeRateBaseCurrency === state.profile.currency && transaction.exchangeRateToBase && transaction.exchangeRateToBase > 0
+      ? transaction.exchangeRateToBase
+      : sourceRate ?? undefined,
+    exchangeRateBaseCurrency: state.profile.currency,
+  };
+}
+
+export function reverseTransaction(transaction: Transaction): Transaction {
+  return {
+    ...transaction,
+    amount: -transaction.amount,
+    toAmount: transaction.toAmount === undefined ? undefined : -transaction.toAmount,
+  };
+}
 /** Advance a recurring rule's nextDate by one period. */
 function advance(rule: RecurringTransaction): string {
   const d = new Date(rule.nextDate);
@@ -259,8 +312,10 @@ function processDueRecurring(state: FinanceState): FinanceState {
         date: next,
         description: rule.description ? `${rule.description} (auto)` : undefined,
       };
-      accounts = applyTxToAccounts(accounts, tx);
-      newTxs.push(tx);
+      const prepared = prepareTransaction({ ...state, accounts }, tx);
+      if (!prepared) break;
+      accounts = applyTxToAccounts(accounts, prepared);
+      newTxs.push(prepared);
       next = advance({ ...rule, nextDate: next });
       guard++;
     }
@@ -352,12 +407,73 @@ function mergePersonalOSState(local: PersonalOSData, cloud: PersonalOSData): Per
   };
 }
 
+export function mergeByUpdatedAt<T extends { id: string; updatedAt?: string }>(local: T[], cloud: T[]): T[] {
+  const merged = new Map<string, T>();
+  for (const item of cloud) merged.set(item.id, item);
+  for (const item of local) {
+    const existing = merged.get(item.id);
+    const localTime = Date.parse(item.updatedAt ?? "") || 0;
+    const cloudTime = Date.parse(existing?.updatedAt ?? "") || 0;
+    if (!existing || localTime >= cloudTime) merged.set(item.id, item);
+  }
+  return Array.from(merged.values());
+}
+
+function mergeGoals(local: Goal[], cloud: Goal[]): Goal[] {
+  const ids = new Set([...local, ...cloud].map((goal) => goal.id));
+  return Array.from(ids).map((id) => {
+    const localGoal = local.find((goal) => goal.id === id);
+    const cloudGoal = cloud.find((goal) => goal.id === id);
+    if (!localGoal) return cloudGoal!;
+    if (!cloudGoal) return localGoal;
+    const localTime = Date.parse(localGoal.updatedAt ?? "") || 0;
+    const cloudTime = Date.parse(cloudGoal.updatedAt ?? "") || 0;
+    const primary = localTime >= cloudTime ? localGoal : cloudGoal;
+    const secondary = primary === localGoal ? cloudGoal : localGoal;
+    const history = new Map<string, NonNullable<Goal["progressHistory"]>[number]>();
+    for (const entry of secondary.progressHistory ?? []) history.set(entry.date, entry);
+    for (const entry of primary.progressHistory ?? []) {
+      const existing = history.get(entry.date);
+      const entryTime = Date.parse(entry.updatedAt ?? "") || 0;
+      const existingTime = Date.parse(existing?.updatedAt ?? "") || 0;
+      if (!existing || entryTime >= existingTime) history.set(entry.date, entry);
+    }
+    return {
+      ...secondary,
+      ...primary,
+      progressHistory: Array.from(history.values()).sort((left, right) => left.date.localeCompare(right.date)),
+    };
+  });
+}
+
+function mergeProfile(local: Profile, cloud: Profile): Profile {
+  if (local.currency !== cloud.currency) return local;
+  const localFx = local.exchangeRates;
+  const cloudFx = cloud.exchangeRates;
+  if (cloudFx?.baseCurrency !== local.currency) return local;
+  const localTime = Date.parse(localFx?.updatedAt ?? "") || 0;
+  const cloudTime = Date.parse(cloudFx.updatedAt ?? "") || 0;
+  return cloudTime > localTime ? { ...local, exchangeRates: cloudFx } : local;
+}
+
+function mergeNetWorthSnapshots(local: NetWorthSnapshot[], cloud: NetWorthSnapshot[]): NetWorthSnapshot[] {
+  const byDate = new Map<string, NetWorthSnapshot>();
+  for (const snapshot of cloud) byDate.set(snapshot.date, snapshot);
+  for (const snapshot of local) {
+    const existing = byDate.get(snapshot.date);
+    if (!existing || (Date.parse(snapshot.recordedAt) || 0) >= (Date.parse(existing.recordedAt) || 0)) {
+      byDate.set(snapshot.date, snapshot);
+    }
+  }
+  return Array.from(byDate.values()).sort((left, right) => left.date.localeCompare(right.date)).slice(-365);
+}
+
 export function mergeStates(local: FinanceState, cloud: FinanceState): FinanceState {
   return {
-    profile: local.profile,
+    profile: mergeProfile(local.profile, cloud.profile),
     accounts: mergeById(local.accounts, cloud.accounts),
     transactions: mergeById(local.transactions, cloud.transactions),
-    goals: mergeById(local.goals, cloud.goals),
+    goals: mergeGoals(local.goals, cloud.goals),
     reviews: mergeById(local.reviews, cloud.reviews),
     budgets: mergeById(local.budgets, cloud.budgets),
     recurring: mergeById(local.recurring, cloud.recurring),
@@ -366,6 +482,8 @@ export function mergeStates(local: FinanceState, cloud: FinanceState): FinanceSt
     inbox: mergeById(local.inbox, cloud.inbox),
     decisions: mergeById(local.decisions, cloud.decisions),
     allocations: mergeById(local.allocations ?? [], cloud.allocations ?? []),
+    debts: mergeByUpdatedAt(local.debts ?? [], cloud.debts ?? []),
+    netWorthSnapshots: mergeNetWorthSnapshots(local.netWorthSnapshots ?? [], cloud.netWorthSnapshots ?? []),
     personalOS: mergePersonalOSState(
       local.personalOS ?? createDefaultPersonalOS(),
       cloud.personalOS ?? createDefaultPersonalOS(),
@@ -427,6 +545,45 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     }
   }, [state, hydrated, storageKey]);
 
+  // Record a daily net-worth point whenever the underlying financial position changes.
+  // The latest point for a day is retained; incomplete FX snapshots remain flagged.
+  useEffect(() => {
+    if (!hydrated) return;
+    setState((current) => {
+      const hasFinancialData = current.accounts.length > 0 || current.transactions.length > 0 ||
+        (current.debts?.length ?? 0) > 0 || current.profile.savings > 0 ||
+        current.profile.investments > 0 || current.profile.debt > 0;
+      if (!hasFinancialData) return current;
+      const metrics = computeMetrics(current);
+      const timeZone = current.personalOS?.calendar.timezone || "Africa/Nairobi";
+      let date: string;
+      try {
+        date = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      } catch {
+        date = new Date().toISOString().slice(0, 10);
+      }
+      const recordedAt = new Date().toISOString();
+      const snapshot: NetWorthSnapshot = {
+        date,
+        netWorth: metrics.netWorth,
+        assets: metrics.netWorth + metrics.totalDebt,
+        liabilities: metrics.totalDebt,
+        currency: current.profile.currency,
+        missingFxCurrencies: metrics.missingFxCurrencies,
+        recordedAt,
+      };
+      const existing = current.netWorthSnapshots?.find((item) => item.date === date);
+      if (existing && existing.netWorth === snapshot.netWorth && existing.assets === snapshot.assets &&
+        existing.liabilities === snapshot.liabilities && existing.currency === snapshot.currency &&
+        existing.missingFxCurrencies.join("|") === snapshot.missingFxCurrencies.join("|")) return current;
+      return {
+        ...current,
+        netWorthSnapshots: [...(current.netWorthSnapshots ?? []).filter((item) => item.date !== date), snapshot]
+          .sort((left, right) => left.date.localeCompare(right.date))
+          .slice(-365),
+      };
+    });
+  }, [hydrated, state.accounts, state.transactions, state.profile, state.debts, state.personalOS?.calendar.timezone]);
   useEffect(() => {
     if (!hydrated || !pendingBackupImport) return;
     try {
@@ -601,6 +758,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setState((s) => ({ ...s, accounts: [...s.accounts, { ...a, id: uid() }] })),
       addAccountWithOpeningBalance: (a, openingBalance) =>
         setState((s) => {
+          if (!Number.isFinite(openingBalance)) return s;
           const id = uid();
           const newAccount: Account = { ...a, id, balance: 0 };
           let accounts = [...s.accounts, newAccount];
@@ -616,8 +774,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
               description: "Opening balance",
               isOpeningBalance: true,
             };
-            accounts = applyTxToAccounts(accounts, tx);
-            transactions = [tx, ...transactions];
+            const prepared = prepareTransaction({ ...s, accounts }, tx) ?? tx;
+            accounts = applyTxToAccounts(accounts, prepared);
+            transactions = [prepared, ...transactions];
           }
           return { ...s, accounts, transactions };
         }),
@@ -641,7 +800,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           };
           // Backfill only — the balance is already correct, so this
           // deliberately does NOT go through applyTxToAccounts.
-          return { ...s, transactions: [tx, ...s.transactions] };
+          const prepared = prepareTransaction(s, tx);
+          if (!prepared) return s;
+          return { ...s, transactions: [prepared, ...s.transactions] };
         }),
       updateAccount: (id, patch) =>
         setState((s) => ({
@@ -658,7 +819,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         })),
       addTransaction: (t) =>
         setState((s) => {
-          const tx: Transaction = { ...t, id: uid() };
+          const tx = prepareTransaction(s, { ...t, id: uid() });
+          if (!tx) return s;
           return {
             ...s,
             accounts: applyTxToAccounts(s.accounts, tx),
@@ -669,9 +831,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setState((s) => {
           const old = s.transactions.find((t) => t.id === id);
           if (!old) return s;
-          const reversed: Transaction = { ...old, amount: -old.amount };
+          const reversed = reverseTransaction(old);
           const accountsAfterReversal = applyTxToAccounts(s.accounts, reversed);
-          const updated: Transaction = { ...old, ...patch };
+          const updated = prepareTransaction({ ...s, accounts: accountsAfterReversal }, { ...old, ...patch });
+          if (!updated) return s;
           const accounts = applyTxToAccounts(accountsAfterReversal, updated);
           return {
             ...s,
@@ -681,8 +844,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         }),
       postAccountGrowth: (accountId, amount) =>
         setState((s) => {
-          if (amount <= 0) return s;
-          const tx: Transaction = {
+          if (!Number.isFinite(amount) || amount <= 0) return s;
+          const rawTx: Transaction = {
             id: uid(),
             type: "income",
             amount,
@@ -691,6 +854,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             date: new Date().toISOString(),
             description: "Interest/growth accrued",
           };
+          const tx = prepareTransaction(s, rawTx);
+          if (!tx) return s;
           return {
             ...s,
             accounts: applyTxToAccounts(s.accounts, tx).map((a) =>
@@ -703,7 +868,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setState((s) => {
           const tx = s.transactions.find((t) => t.id === id);
           if (!tx) return s;
-          const reversed: Transaction = { ...tx, amount: -tx.amount };
+          const reversed = reverseTransaction(tx);
           return {
             ...s,
             accounts: applyTxToAccounts(s.accounts, reversed),
@@ -711,18 +876,58 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           };
         }),
       addGoal: (g) =>
-        setState((s) => ({
-          ...s,
-          goals: [
-            ...s.goals,
-            { ...g, kind: g.kind ?? "financial", id: uid(), createdAt: new Date().toISOString() },
-          ],
-        })),
+        setState((s) => {
+          const now = new Date().toISOString();
+          const kind = g.kind ?? "financial";
+          const initialProgress = kind === "financial"
+            ? (g.target > 0 ? Math.round((g.saved / g.target) * 100) : 0)
+            : (g.progress ?? 0);
+          return {
+            ...s,
+            goals: [
+              ...s.goals,
+              {
+                ...g,
+                kind,
+                id: uid(),
+                createdAt: now,
+                updatedAt: now,
+                progressHistory: g.progressHistory ?? [{ date: now.slice(0, 10), progress: Math.max(0, Math.min(100, initialProgress)), updatedAt: now }],
+              },
+            ],
+          };
+        }),
       updateGoal: (id, patch) =>
-        setState((s) => ({
-          ...s,
-          goals: s.goals.map((g) => (g.id === id ? { ...g, ...patch } : g)),
-        })),
+        setState((s) => {
+          const now = new Date().toISOString();
+          const date = now.slice(0, 10);
+          return {
+            ...s,
+            goals: s.goals.map((goal) => {
+              if (goal.id !== id) return goal;
+              const nextProgress = patch.progress !== undefined
+                ? patch.progress
+                : patch.status === "Completed" && goal.kind === "personal"
+                  ? 100
+                  : undefined;
+              let progressHistory = goal.progressHistory ?? [];
+              if (nextProgress !== undefined) {
+                const entry = { date, progress: Math.max(0, Math.min(100, nextProgress)), updatedAt: now };
+                const existingIndex = progressHistory.findIndex((item) => item.date === date);
+                progressHistory = existingIndex >= 0
+                  ? progressHistory.map((item, index) => index === existingIndex ? entry : item)
+                  : [...progressHistory, entry];
+              }
+              return {
+                ...goal,
+                ...patch,
+                ...(nextProgress !== undefined ? { progress: Math.max(0, Math.min(100, nextProgress)) } : {}),
+                progressHistory,
+                updatedAt: now,
+              };
+            }),
+          };
+        }),
       removeGoal: (id) =>
         setState((s) => ({
           ...s,
@@ -764,23 +969,29 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         setState((s) => ({ ...s, allocations: s.allocations.filter((a) => a.id !== id) })),
       contributeToGoal: (goalId, accountId, amount) =>
         setState((s) => {
-          if (amount <= 0) return s;
+          if (!Number.isFinite(amount) || amount <= 0) return s;
           const goal = s.goals.find((g) => g.id === goalId);
-          if (!goal) return s;
-          const tx: Transaction = {
+          const account = s.accounts.find((item) => item.id === accountId);
+          if (!goal || !account) return s;
+          const baseAmount = convertToBase(amount, account.currency, s.profile);
+          if (baseAmount === null) return s;
+          const rawTx: Transaction = {
             id: uid(),
             type: "expense",
             amount,
             category: "Savings",
             accountId,
+            goalId,
             date: new Date().toISOString(),
             description: `Contribution to ${goal.name}`,
           };
+          const tx = prepareTransaction(s, rawTx);
+          if (!tx) return s;
           return {
             ...s,
             accounts: applyTxToAccounts(s.accounts, tx),
             transactions: [tx, ...s.transactions],
-            goals: s.goals.map((g) => (g.id === goalId ? { ...g, saved: g.saved + amount } : g)),
+            goals: s.goals.map((g) => (g.id === goalId ? { ...g, saved: g.saved + baseAmount } : g)),
           };
         }),
       addReview: (r) =>
@@ -826,16 +1037,22 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       markOpportunityPaid: (id, accountId) =>
         setState((s) => {
           const opp = s.opportunities.find((o) => o.id === id);
-          if (!opp) return s;
-          const tx: Transaction = {
+          if (!opp || !Number.isFinite(opp.amount) || opp.amount <= 0) return s;
+          const account = s.accounts.find((item) => item.id === accountId);
+          if (!account) return s;
+          const localAmount = convertFromBase(opp.amount, account.currency, s.profile);
+          if (localAmount === null) return s;
+          const rawTx: Transaction = {
             id: uid(),
             type: "income",
-            amount: opp.amount,
+            amount: localAmount,
             category: "Business",
             accountId,
             date: new Date().toISOString(),
             description: `Payment from ${opp.client}`,
           };
+          const tx = prepareTransaction(s, rawTx);
+          if (!tx) return s;
           return {
             ...s,
             accounts: applyTxToAccounts(s.accounts, tx),
@@ -885,6 +1102,47 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         })),
       removeInboxItem: (id) =>
         setState((s) => ({ ...s, inbox: s.inbox.filter((i) => i.id !== id) })),
+      convertInboxItemToTask: (id, task) =>
+        setState((s) => {
+          const item = s.inbox.find((entry) => entry.id === id && entry.status === "new");
+          if (!item || !task.title.trim() || !task.dueDate) return s;
+          const now = new Date().toISOString();
+          const taskId = uid();
+          const personalOS = s.personalOS ?? createDefaultPersonalOS();
+          return {
+            ...s,
+            personalOS: { ...personalOS, tasks: [...personalOS.tasks, { ...task, id: taskId, createdAt: now }], updatedAt: now },
+            inbox: s.inbox.map((entry) => entry.id === id ? { ...entry, status: "archived", archivedAt: now, convertedAt: now, convertedTo: { type: "task", id: taskId } } : entry),
+          };
+        }),
+      convertInboxItemToGoal: (id, goal) =>
+        setState((s) => {
+          const item = s.inbox.find((entry) => entry.id === id && entry.status === "new");
+          if (!item || !goal.name.trim() || goal.target < 0 || goal.saved < 0) return s;
+          const now = new Date().toISOString();
+          const goalId = uid();
+          const kind = goal.kind ?? "personal";
+          const initialProgress = kind === "financial" ? (goal.target > 0 ? Math.round((goal.saved / goal.target) * 100) : 0) : (goal.progress ?? 0);
+          return {
+            ...s,
+            goals: [...s.goals, { ...goal, kind, id: goalId, createdAt: now, updatedAt: now, progressHistory: goal.progressHistory ?? [{ date: now.slice(0, 10), progress: Math.max(0, Math.min(100, initialProgress)), updatedAt: now }] }],
+            inbox: s.inbox.map((entry) => entry.id === id ? { ...entry, status: "archived", archivedAt: now, convertedAt: now, convertedTo: { type: "goal", id: goalId } } : entry),
+          };
+        }),
+      convertInboxItemToExpense: (id, transaction) =>
+        setState((s) => {
+          const item = s.inbox.find((entry) => entry.id === id && entry.status === "new");
+          if (!item || transaction.type !== "expense" || !Number.isFinite(transaction.amount) || transaction.amount <= 0) return s;
+          const tx = prepareTransaction(s, { ...transaction, id: uid() });
+          if (!tx || tx.type !== "expense") return s;
+          const now = new Date().toISOString();
+          return {
+            ...s,
+            accounts: applyTxToAccounts(s.accounts, tx),
+            transactions: [tx, ...s.transactions],
+            inbox: s.inbox.map((entry) => entry.id === id ? { ...entry, status: "archived", archivedAt: now, convertedAt: now, convertedTo: { type: "transaction", id: tx.id } } : entry),
+          };
+        }),
       addDecision: (d) =>
         setState((s) => ({
           ...s,
@@ -901,6 +1159,20 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         })),
       removeDecision: (id) =>
         setState((s) => ({ ...s, decisions: s.decisions.filter((d) => d.id !== id) })),
+      addDebt: (debt) =>
+        setState((s) => {
+          const now = new Date().toISOString();
+          return { ...s, debts: [...(s.debts ?? []), { ...debt, id: uid(), createdAt: now, updatedAt: now }] };
+        }),
+      updateDebt: (id, patch) =>
+        setState((s) => ({
+          ...s,
+          debts: (s.debts ?? []).map((debt) => debt.id === id
+            ? { ...debt, ...patch, balance: patch.balance === undefined ? debt.balance : Math.max(0, patch.balance), updatedAt: new Date().toISOString() }
+            : debt),
+        })),
+      removeDebt: (id) =>
+        setState((s) => ({ ...s, debts: (s.debts ?? []).filter((debt) => debt.id !== id) })),
       resetFinancialData: () =>
         setState((s) => ({
           ...defaultState,

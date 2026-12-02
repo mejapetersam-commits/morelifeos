@@ -19,16 +19,40 @@ type GoogleEvent = {
   end?: { dateTime?: string; date?: string };
 };
 
-function toLocalInput(value?: string) {
+function toLocalInput(value?: string, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
   if (!value) return "";
   const date = new Date(value);
-  const offset = date.getTimezoneOffset();
-  return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 16);
+  if (Number.isNaN(date.getTime())) return "";
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(date);
+    const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "00";
+    return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+  } catch {
+    const offset = date.getTimezoneOffset();
+    return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 16);
+  }
 }
 
-function GoogleCalendarPanel() {
+function fromZonedInput(value: string, timeZone: string): string {
+  const [datePart, timePart] = value.split("T");
+  const [year, month, day] = datePart.split("-").map(Number);
+  const [hour, minute] = timePart.split(":").map(Number);
+  const targetUtc = Date.UTC(year, month - 1, day, hour, minute);
+  const offsetAt = (instant: number) => {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(new Date(instant));
+    const part = (type: string) => Number(parts.find((item) => item.type === type)?.value ?? 0);
+    const representedAsUtc = Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"), part("second"));
+    return representedAsUtc - instant;
+  };
+  let instant = targetUtc;
+  for (let attempt = 0; attempt < 3; attempt++) instant = targetUtc - offsetAt(instant);
+  return new Date(instant).toISOString();
+}
+
+function GoogleCalendarPanel({ timezone }: { timezone: string }) {
   const [events, setEvents] = useState<GoogleEvent[]>([]);
   const [connected, setConnected] = useState(false);
+  const [calendarAccess, setCalendarAccess] = useState(false);
   const [configured, setConfigured] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -44,9 +68,10 @@ function GoogleCalendarPanel() {
     setLoading(true);
     try {
       const response = await fetch("/api/google-calendar");
-      const data = await response.json() as { configured?: boolean; connected?: boolean; events?: { items?: GoogleEvent[] }; error?: string };
+      const data = await response.json() as { configured?: boolean; connected?: boolean; calendarAccess?: boolean; events?: { items?: GoogleEvent[] }; error?: string };
       setConfigured(Boolean(data.configured));
       setConnected(Boolean(data.connected));
+      setCalendarAccess(Boolean(data.calendarAccess));
       setEvents(data.events?.items ?? []);
       if (data.error) toast.error(data.error);
     } catch {
@@ -63,6 +88,24 @@ function GoogleCalendarPanel() {
       toast.error("Add an event title, start and end time.");
       return;
     }
+    if (new Date(end).getTime() <= new Date(start).getTime()) {
+      toast.error("The event end must be after its start.");
+      return;
+    }
+    const startIso = fromZonedInput(start, timezone);
+    const endIso = fromZonedInput(end, timezone);
+    const duplicate = events.some((event) => {
+      const eventStart = event.start?.dateTime;
+      const eventEnd = event.end?.dateTime;
+      if (!eventStart || !eventEnd) return false;
+      return (event.summary ?? "").trim().toLowerCase() === title.trim().toLowerCase() &&
+        Date.parse(eventStart) === Date.parse(startIso) &&
+        Date.parse(eventEnd) === Date.parse(endIso);
+    });
+    if (duplicate) {
+      toast.info("An event with the same title and time already exists.");
+      return;
+    }
     setSaving(true);
     try {
       const response = await fetch("/api/google-calendar", {
@@ -70,8 +113,8 @@ function GoogleCalendarPanel() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           summary: title.trim(),
-          start: { dateTime: new Date(start).toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
-          end: { dateTime: new Date(end).toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+          start: { dateTime: startIso, timeZone: timezone },
+          end: { dateTime: endIso, timeZone: timezone },
         }),
       });
       if (!response.ok) throw new Error((await response.text()) || "Could not create event.");
@@ -87,11 +130,15 @@ function GoogleCalendarPanel() {
 
   async function saveEdit(event: GoogleEvent) {
     if (!editTitle.trim() || !editStart || !editEnd) return;
+    if (new Date(editEnd).getTime() <= new Date(editStart).getTime()) {
+      toast.error("The event end must be after its start.");
+      return;
+    }
     try {
       const response = await fetch("/api/google-calendar", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ eventId: event.id, summary: editTitle.trim(), start: { dateTime: new Date(editStart).toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }, end: { dateTime: new Date(editEnd).toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } }),
+        body: JSON.stringify({ eventId: event.id, summary: editTitle.trim(), start: { dateTime: fromZonedInput(editStart, timezone), timeZone: timezone }, end: { dateTime: fromZonedInput(editEnd, timezone), timeZone: timezone } }),
       });
       if (!response.ok) throw new Error((await response.text()) || "Could not update event.");
       setEditing(null);
@@ -119,7 +166,7 @@ function GoogleCalendarPanel() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 font-semibold"><CalendarDays className="h-4 w-4 text-emerald" /> Google Calendar</div>
-          <p className="mt-1 text-xs text-muted-foreground">Your live schedule. Changes here are written back to Google Calendar.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Your live schedule. Changes here are written back to Google Calendar. Times use {timezone}.</p>
         </div>
         <button onClick={() => void loadEvents()} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold hover:bg-accent disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh</button>
       </div>
@@ -128,6 +175,8 @@ function GoogleCalendarPanel() {
         <p className="mt-4 rounded-xl bg-accent/60 p-4 text-xs text-muted-foreground">Google OAuth credentials are not configured yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel, then connect Calendar in Settings.</p>
       ) : !connected ? (
         <p className="mt-4 rounded-xl bg-accent/60 p-4 text-xs text-muted-foreground">Connect your Google account in Settings to load and manage your events here.</p>
+      ) : !calendarAccess ? (
+        <div className="mt-4 rounded-xl bg-accent/60 p-4 text-xs text-muted-foreground">Your Google account is connected, but calendar event permission has not been granted yet.<button onClick={() => window.location.assign("/settings")} className="ml-1 font-semibold text-emerald underline">Grant access in Settings</button></div>
       ) : (
         <>
           <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
@@ -149,9 +198,9 @@ function GoogleCalendarPanel() {
                   ) : (
                     <div className="truncate text-sm font-semibold">{event.summary || "(Untitled event)"}</div>
                   )}
-                  <div className="mt-1 text-[11px] text-muted-foreground">{event.start?.dateTime ? new Date(event.start.dateTime).toLocaleString() : event.start?.date || "Time not set"}</div>
+                  <div className="mt-1 text-[11px] text-muted-foreground">{event.start?.dateTime ? new Date(event.start.dateTime).toLocaleString(undefined, { timeZone: timezone }) : event.start?.date || "Time not set"}</div>
                 </div>
-                {editing !== event.id && <div className="flex items-center gap-2"><button aria-label="Edit event" onClick={() => { setEditing(event.id); setEditTitle(event.summary || ""); setEditStart(toLocalInput(event.start?.dateTime)); setEditEnd(toLocalInput(event.end?.dateTime)); }} className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground"><Pencil className="h-3.5 w-3.5" /></button><button aria-label="Delete event" onClick={() => void deleteEvent(event)} className="rounded-lg p-2 text-muted-foreground hover:bg-coral/10 hover:text-coral"><Trash2 className="h-3.5 w-3.5" /></button></div>}
+                {editing !== event.id && <div className="flex items-center gap-2"><button aria-label="Edit event" onClick={() => { setEditing(event.id); setEditTitle(event.summary || ""); setEditStart(toLocalInput(event.start?.dateTime, timezone)); setEditEnd(toLocalInput(event.end?.dateTime, timezone)); }} className="rounded-lg p-2 text-muted-foreground hover:bg-accent hover:text-foreground"><Pencil className="h-3.5 w-3.5" /></button><button aria-label="Delete event" onClick={() => void deleteEvent(event)} className="rounded-lg p-2 text-muted-foreground hover:bg-coral/10 hover:text-coral"><Trash2 className="h-3.5 w-3.5" /></button></div>}
               </div>
             ))}
           </div>
@@ -388,7 +437,7 @@ function Plan() {
   return (
     <AppShell>
       <SectionHeader title="Plan" description="Turn intentions into scheduled actions, repeatable routines and measurable commitments." />
-      <GoogleCalendarPanel />
+      <GoogleCalendarPanel timezone={timezone} />
 
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <div className="rounded-2xl border border-border bg-surface-elevated p-4">

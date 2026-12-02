@@ -5,11 +5,14 @@ import { SectionHeader, SectionTitle } from "@/components/finance-cards";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { useFinance } from "@/lib/finance-store";
 import { computeWeekSummary, formatMoney } from "@/lib/finance-utils";
+import { computeExecutionWeekSummary, getDateKey } from "@/lib/execution";
+import { usePersonalOS } from "@/lib/personal-os-store";
 import type { Decision, DecisionOutcome } from "@/lib/finance-types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { toast } from "sonner";
 import { Plus, Trash2, HelpCircle, ThumbsUp, Minus, ThumbsDown } from "lucide-react";
 
 export const Route = createFileRoute("/reviews")({
@@ -42,18 +45,60 @@ const outcomeMeta: Record<DecisionOutcome, { label: string; className: string }>
 
 function Reviews() {
   const { state, addReview, addDecision, recordDecisionOutcome, removeDecision } = useFinance();
+  const { data: personalData, loaded: personalLoaded, setData: setPersonalData } = usePersonalOS();
   const [form, setForm] = useState({ wentWell: "", challenged: "", learned: "", focus: "" });
   const currency = state.profile.currency;
   const thisWeekStart = mondayOf();
   const thisWeek = computeWeekSummary(state, thisWeekStart);
+  const timezone = personalData.calendar.timezone || "Africa/Nairobi";
+  const executionThisWeek = computeExecutionWeekSummary(personalData, state.goals, getDateKey(thisWeekStart, timezone), timezone);
+  const nextWeekStart = new Date(thisWeekStart);
+  nextWeekStart.setDate(nextWeekStart.getDate() + 7);
+  const nextWeekDateKey = getDateKey(nextWeekStart, timezone);
 
   const dueDecisions = state.decisions.filter(
     (d) => !d.outcome && new Date(d.followUpDate) <= new Date(),
   );
 
+  const createFocusTask = () => {
+    const title = form.focus.trim();
+    if (!title || !personalLoaded) return;
+    const duplicate = personalData.tasks.some((task) => task.title.trim().toLowerCase() === title.toLowerCase() && task.dueDate === nextWeekDateKey && task.status !== "cancelled");
+    if (duplicate) {
+      toast.info("A task with this focus is already scheduled for next week.");
+      return;
+    }
+    const now = new Date().toISOString();
+    setPersonalData((current) => ({
+      ...current,
+      tasks: [...current.tasks, {
+        id: crypto.randomUUID(),
+        title,
+        dueDate: nextWeekDateKey,
+        priority: "High",
+        done: false,
+        status: "open",
+        description: "Created from the weekly review.",
+        createdAt: now,
+      }],
+      updatedAt: now,
+    }));
+    toast.success("Next-week focus added to Plan.");
+  };
   const submit = () => {
-    if (!Object.values(form).some((v) => v.trim())) return;
-    addReview({ weekOf: thisWeekStart.toISOString(), ...form });
+    if (!personalLoaded || !Object.values(form).some((v) => v.trim())) return;
+    const weekEndDate = new Date(thisWeekStart);
+    weekEndDate.setDate(weekEndDate.getDate() + 6);
+    addReview({
+      weekOf: thisWeekStart.toISOString(),
+      ...form,
+      financeSnapshot: {
+        weekStart: getDateKey(thisWeekStart, timezone),
+        weekEnd: getDateKey(weekEndDate, timezone),
+        ...thisWeek,
+      },
+      executionSnapshot: executionThisWeek,
+    });
     setForm({ wentWell: "", challenged: "", learned: "", focus: "" });
   };
 
@@ -73,7 +118,7 @@ function Reviews() {
       <AppShell>
         <SectionHeader
           title="Weekly review"
-          description="This is not judgment. It's practice. A short pause to notice, learn, and choose."
+          description="Review execution, money, and growth. Learn from the week and choose what changes next."
         />
 
         {dueDecisions.length > 0 && (
@@ -98,10 +143,11 @@ function Reviews() {
           </div>
 
           <WeekStats summary={thisWeek} currency={currency} />
+          {personalLoaded && <ExecutionWeekStats summary={executionThisWeek} />}
 
           <div className="mt-6 grid gap-5 md:grid-cols-2">
             <ReflectField
-              label="What financial decision went well?"
+              label="What went well this week?"
               value={form.wentWell}
               onChange={(v) => setForm({ ...form, wentWell: v })}
             />
@@ -121,8 +167,12 @@ function Reviews() {
               onChange={(v) => setForm({ ...form, focus: v })}
             />
           </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] text-muted-foreground">Turn this focus into a high-priority Plan task due next Monday.</p>
+            <Button size="sm" variant="outline" onClick={createFocusTask} disabled={!personalLoaded || !form.focus.trim()}>Create Plan task</Button>
+          </div>
           <div className="mt-6 flex justify-end">
-            <Button onClick={submit} className="bg-ocean text-ocean-foreground hover:bg-ocean/90">
+            <Button onClick={submit} disabled={!personalLoaded} className="bg-ocean text-ocean-foreground hover:bg-ocean/90">
               Save reflection
             </Button>
           </div>
@@ -150,7 +200,10 @@ function Reviews() {
             <h2 className="mb-4 font-display text-xl font-semibold">Previous reflections</h2>
             <div className="space-y-4">
               {state.reviews.map((r) => {
-                const weekStats = computeWeekSummary(state, new Date(r.weekOf));
+                const reviewDate = new Date(r.weekOf);
+                const weekStats = r.financeSnapshot ?? computeWeekSummary(state, reviewDate);
+                const reviewWeekKey = getDateKey(reviewDate, timezone);
+                const weekExecution = r.executionSnapshot ?? computeExecutionWeekSummary(personalData, state.goals, reviewWeekKey, timezone);
                 const weekDecisions = decisionsForWeek(r.weekOf);
                 return (
                   <div key={r.id} className="rounded-2xl bg-surface-elevated p-6 shadow-soft">
@@ -158,6 +211,7 @@ function Reviews() {
                       Week of {new Date(r.weekOf).toLocaleDateString()}
                     </div>
                     <WeekStats summary={weekStats} currency={currency} compact />
+                    {personalLoaded && <ExecutionWeekStats summary={weekExecution} compact />}
                     <div className="mt-4 grid gap-4 text-sm md:grid-cols-2">
                       {r.wentWell && <Entry label="Went well">{r.wentWell}</Entry>}
                       {r.challenged && <Entry label="Challenged">{r.challenged}</Entry>}
@@ -219,7 +273,8 @@ function WeekStats({
     );
   }
   return (
-    <div className={`grid grid-cols-3 gap-3 ${compact ? "mt-2" : "mt-4"}`}>
+    <>
+      <div className={`grid grid-cols-3 gap-3 ${compact ? "mt-2" : "mt-4"}`}>
       <div className="rounded-xl bg-accent/40 p-3">
         <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Income</div>
         <div className="mt-0.5 num text-sm font-semibold">
@@ -245,6 +300,23 @@ function WeekStats({
           {formatMoney(summary.net, currency)}
         </div>
       </div>
+    </div>
+      {summary.goalContributions.length > 0 && <div className="mt-3 rounded-xl border border-border/60 p-3"><div className="mb-2 text-[10px] uppercase tracking-wider text-muted-foreground">Goal contributions</div>{summary.goalContributions.map((item) => <div key={item.goalId} className="flex items-center justify-between gap-2 text-xs"><span className="truncate">{item.goalName}</span><span className="shrink-0 num">{formatMoney(item.amount, currency)}</span></div>)}</div>}
+      {summary.missingFxCurrencies.length > 0 && <p className="mt-2 text-xs text-coral">Financial summary is partial; missing exchange rates for {summary.missingFxCurrencies.join(", ")}.</p>}
+    </>
+  );
+}
+
+function ExecutionWeekStats({ summary, compact = false }: { summary: ReturnType<typeof computeExecutionWeekSummary>; compact?: boolean }) {
+  const hasActivity = summary.plannedTasks > 0 || summary.routinesScheduled > 0 || summary.challengeCheckIns > 0 || summary.growthMilestonesCompleted > 0 || summary.goalProgressUpdates > 0;
+  if (!hasActivity) return <p className={`text-xs text-muted-foreground ${compact ? "mt-3" : "mt-5"}`}>No execution or growth activity recorded for this week.</p>;
+  return (
+    <div className={`grid grid-cols-2 gap-3 ${compact ? "mt-3" : "mt-5"} sm:grid-cols-4`}>
+      <div className="rounded-xl bg-accent/40 p-3"><div className="text-[10px] uppercase tracking-wider text-muted-foreground">Tasks</div><div className="mt-1 text-sm font-semibold num">{summary.completedTasks}/{summary.plannedTasks}</div><div className="text-[10px] text-muted-foreground">{summary.taskCompletionRate}% completed · {summary.overdueTasks} overdue</div></div>
+      <div className="rounded-xl bg-accent/40 p-3"><div className="text-[10px] uppercase tracking-wider text-muted-foreground">Routines</div><div className="mt-1 text-sm font-semibold num">{summary.routinesCompleted}/{summary.routinesScheduled}</div><div className="text-[10px] text-muted-foreground">{summary.routineCompletionRate}% · {summary.routinesSkipped + summary.routinesMissed} skipped/missed</div></div>
+      <div className="rounded-xl bg-accent/40 p-3"><div className="text-[10px] uppercase tracking-wider text-muted-foreground">Challenge</div><div className="mt-1 text-sm font-semibold num">{summary.challengeCompletedDays} completed</div><div className="text-[10px] text-muted-foreground">{summary.challengePartialDays} partial · {summary.challengeMissedDays} missed</div></div>
+      <div className="rounded-xl bg-accent/40 p-3"><div className="text-[10px] uppercase tracking-wider text-muted-foreground">Growth</div><div className="mt-1 text-sm font-semibold num">{summary.growthMilestonesCompleted} milestones</div><div className="text-[10px] text-muted-foreground">{summary.goalProgressUpdates} goal updates</div></div>
+      {summary.goalProgressChanges.length > 0 && <div className="col-span-2 space-y-1 rounded-xl border border-border/60 p-3 sm:col-span-4"><div className="text-[10px] uppercase tracking-wider text-muted-foreground">Goal progress changes</div>{summary.goalProgressChanges.map((goal) => <div key={goal.goalId} className="flex items-center justify-between gap-2 text-xs"><span className="truncate">{goal.name}</span><span className="shrink-0 num">{goal.previousProgress}% → {goal.currentProgress}% ({goal.delta > 0 ? "+" : ""}{goal.delta}%)</span></div>)}</div>}
     </div>
   );
 }

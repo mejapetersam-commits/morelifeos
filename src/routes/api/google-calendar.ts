@@ -16,6 +16,15 @@ async function getGoogleAccount(request: Request) {
   return { userId: session.user.id, googleAccount } as const;
 }
 
+function hasCalendarWriteScope(googleAccount: typeof account.$inferSelect): boolean {
+  const scopes = new Set((googleAccount.scope ?? "").split(/\s+/).filter(Boolean));
+  return [
+    "https://www.googleapis.com/auth/calendar.events.owned",
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/calendar",
+  ].some((scope) => scopes.has(scope));
+}
+
 async function getAccessToken(headers: Headers, googleAccount: typeof account.$inferSelect) {
   const result = await auth.api.getAccessToken({
     body: { accountId: googleAccount.id },
@@ -23,6 +32,18 @@ async function getAccessToken(headers: Headers, googleAccount: typeof account.$i
   });
   if (!result?.accessToken) throw new Error("Google access expired. Reconnect your account.");
   return result.accessToken;
+}
+
+function eventTimestamp(value?: { dateTime?: string; date?: string }): number {
+  if (value?.dateTime) return Date.parse(value.dateTime);
+  if (value?.date) return Date.parse(`${value.date}T00:00:00.000Z`);
+  return Number.NaN;
+}
+
+function isValidEventRange(start?: { dateTime?: string; date?: string }, end?: { dateTime?: string; date?: string }): boolean {
+  const startTime = eventTimestamp(start);
+  const endTime = eventTimestamp(end);
+  return Number.isFinite(startTime) && Number.isFinite(endTime) && endTime > startTime;
 }
 
 function isSameOrigin(request: Request) {
@@ -53,7 +74,10 @@ export const Route = createFileRoute("/api/google-calendar")({
         if ("response" in result) return result.response;
         const configured = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
         if (!configured) return Response.json({ configured: false, connected: false });
-        if (!result.googleAccount) return Response.json({ configured: true, connected: false });
+        if (!result.googleAccount) return Response.json({ configured: true, connected: false, calendarAccess: false });
+        if (!hasCalendarWriteScope(result.googleAccount)) {
+          return Response.json({ configured: true, connected: true, calendarAccess: false, events: { items: [] } });
+        }
         const url = new URL(request.url);
         try {
           const token = await getAccessToken(request.headers, result.googleAccount);
@@ -63,9 +87,9 @@ export const Route = createFileRoute("/api/google-calendar")({
             `/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=50&timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}`,
             token,
           );
-          return Response.json({ configured: true, connected: true, events });
+          return Response.json({ configured: true, connected: true, calendarAccess: true, events });
         } catch (error) {
-          return Response.json({ configured: true, connected: true, error: error instanceof Error ? error.message : "Calendar unavailable." }, { status: 502 });
+          return Response.json({ configured: true, connected: true, calendarAccess: true, error: error instanceof Error ? error.message : "Calendar unavailable." }, { status: 502 });
         }
       },
       POST: async ({ request }) => {
@@ -73,9 +97,11 @@ export const Route = createFileRoute("/api/google-calendar")({
         const result = await getGoogleAccount(request);
         if ("response" in result) return result.response;
         if (!result.googleAccount) return new Response("Google Calendar is not connected.", { status: 409 });
+        if (!hasCalendarWriteScope(result.googleAccount)) return new Response("Grant Google Calendar event access in Settings.", { status: 403 });
         try {
           const body = await request.json() as { summary?: string; description?: string; start?: { dateTime?: string; date?: string; timeZone?: string }; end?: { dateTime?: string; date?: string; timeZone?: string } };
-          if (!body.summary?.trim() || !body.start || !body.end) return new Response("Event title, start and end are required.", { status: 400 });
+          if (!body.summary?.trim() || body.summary.length > 500 || !body.start || !body.end) return new Response("Event title, start and end are required (title max 500 characters).", { status: 400 });
+          if (!isValidEventRange(body.start, body.end)) return new Response("Event end must be after its start.", { status: 400 });
           const token = await getAccessToken(request.headers, result.googleAccount);
           const event = await googleRequest("/calendars/primary/events", token, { method: "POST", body: JSON.stringify(body) });
           return Response.json({ event }, { status: 201 });
@@ -88,9 +114,13 @@ export const Route = createFileRoute("/api/google-calendar")({
         const result = await getGoogleAccount(request);
         if ("response" in result) return result.response;
         if (!result.googleAccount) return new Response("Google Calendar is not connected.", { status: 409 });
+        if (!hasCalendarWriteScope(result.googleAccount)) return new Response("Grant Google Calendar event access in Settings.", { status: 403 });
         try {
           const body = await request.json() as { eventId?: string; summary?: string; description?: string; start?: { dateTime?: string; date?: string; timeZone?: string }; end?: { dateTime?: string; date?: string; timeZone?: string } };
           if (!body.eventId) return new Response("Event ID is required.", { status: 400 });
+          if (body.summary !== undefined && (!body.summary.trim() || body.summary.length > 500)) return new Response("Event title must be between 1 and 500 characters.", { status: 400 });
+          if (Boolean(body.start) !== Boolean(body.end)) return new Response("Both start and end are required when rescheduling.", { status: 400 });
+          if (body.start && body.end && !isValidEventRange(body.start, body.end)) return new Response("Event end must be after its start.", { status: 400 });
           const { eventId, ...patch } = body;
           const token = await getAccessToken(request.headers, result.googleAccount);
           const event = await googleRequest(`/calendars/primary/events/${encodeURIComponent(eventId)}`, token, { method: "PATCH", body: JSON.stringify(patch) });
@@ -108,11 +138,17 @@ export const Route = createFileRoute("/api/google-calendar")({
         const eventId = url.searchParams.get("eventId");
         try {
           if (eventId) {
+            if (!hasCalendarWriteScope(result.googleAccount)) return new Response("Grant Google Calendar event access in Settings.", { status: 403 });
             const token = await getAccessToken(request.headers, result.googleAccount);
             await googleRequest(`/calendars/primary/events/${encodeURIComponent(eventId)}`, token, { method: "DELETE" });
           } else {
-            const token = await getAccessToken(request.headers, result.googleAccount);
-            await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" } });
+            // Local disconnect must succeed even if Google has already expired or revoked the token.
+            try {
+              const token = await getAccessToken(request.headers, result.googleAccount);
+              await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" } });
+            } catch {
+              // The local account link is still removed below.
+            }
             await db().delete(account).where(and(eq(account.id, result.googleAccount.id), eq(account.userId, result.userId)));
           }
           return Response.json({ ok: true });

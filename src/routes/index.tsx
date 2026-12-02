@@ -235,11 +235,13 @@ function Home() {
             <SectionTitle eyebrow="Financial snapshot" title="Money at a glance" />
             <Link to="/money" className="mb-5 text-xs font-semibold text-sage">Open Money <ArrowUpRight className="ml-1 inline h-3 w-3" /></Link>
           </div>
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <FinanceMetric label="Net worth" value={formatMoney(metrics.netWorth, currency)} detail="Across tracked accounts" />
             <FinanceMetric label="Available cash" value={formatMoney(metrics.availableCash, currency)} detail="Cash and bank balances" />
             <FinanceMetric label="Monthly surplus" value={formatMoney(metrics.monthIncome - metrics.monthExpenses, currency)} detail="Income less expenses" />
+            <FinanceMetric label="Total debt" value={formatMoney(metrics.totalDebt, currency)} detail="Itemised and unitemised liabilities" />
           </div>
+          {metrics.missingFxCurrencies.length > 0 && <p className="mt-2 text-xs text-coral">Financial totals are partial. Add exchange rates for {metrics.missingFxCurrencies.join(", ")} in Money.</p>}
         </section>
 
         <section>
@@ -248,7 +250,7 @@ function Home() {
             <QuickAction to="/plan" icon={CalendarDays} label="Plan my day" />
             <QuickAction to="/money" icon={Wallet} label="Add transaction" />
             <QuickAction to="/growth" icon={Target} label="Set a goal" />
-            <QuickAction to="/reviews" icon={ClipboardCheck} label="Review finances" />
+            <QuickAction to="/reviews" icon={ClipboardCheck} label="Weekly review" />
           </div>
         </section>
       </div>

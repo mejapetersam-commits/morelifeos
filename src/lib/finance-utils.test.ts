@@ -9,6 +9,9 @@ import {
   monthlySeries,
   computePipelineMetrics,
   computeInvestmentSummary,
+  calculateDebtPayoffPlan,
+  computeEmergencyFundCoverage,
+  computeCashFlowForecast,
 } from "./finance-utils";
 import type { FinanceState, Transaction, Account } from "./finance-types";
 
@@ -101,6 +104,40 @@ describe("computeMetrics", () => {
     expect(m.netWorth).toBe(15_000);
   });
 
+  it("converts foreign-currency balances and transactions into the profile currency", () => {
+    const state = makeState({
+      profile: {
+        ...makeState().profile,
+        exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } },
+      },
+      accounts: [
+        makeAccount({ id: "kes", balance: 1_000, currency: "KSh" }),
+        makeAccount({ id: "usd", balance: 100, currency: "USD" }),
+        makeAccount({ id: "usd-investment", type: "investment", balance: 50, currency: "USD" }),
+      ],
+      transactions: [
+        makeTx({ id: "usd-income", type: "income", accountId: "usd", amount: 10, date: thisMonth(1) }),
+        makeTx({ id: "usd-expense", type: "expense", accountId: "usd", amount: 2, date: thisMonth(1) }),
+      ],
+    });
+
+    const metrics = computeMetrics(state);
+    expect(metrics.availableCash).toBe(14_000);
+    expect(metrics.netWorth).toBe(20_500);
+    expect(metrics.monthIncome).toBe(1_300);
+    expect(metrics.monthExpenses).toBe(260);
+    expect(metrics.missingFxCurrencies).toEqual([]);
+  });
+
+  it("flags currencies without a current exchange rate instead of silently treating them as base currency", () => {
+    const state = makeState({
+      accounts: [makeAccount({ balance: 100, currency: "USD" })],
+    });
+    const metrics = computeMetrics(state);
+    expect(metrics.availableCash).toBe(0);
+    expect(metrics.missingFxCurrencies).toEqual(["USD"]);
+  });
+
   it("subtracts profile debt from net worth", () => {
     const state = makeState({
       accounts: [makeAccount({ balance: 10_000 })],
@@ -117,6 +154,22 @@ describe("computeMetrics", () => {
       },
     });
     expect(computeMetrics(state).netWorth).toBe(7_000);
+  });
+
+  it("subtracts itemised debts after converting them to the profile currency", () => {
+    const state = makeState({
+      profile: {
+        ...makeState().profile,
+        exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } },
+      },
+      accounts: [makeAccount({ balance: 50_000 })],
+      debts: [
+        { id: "d1", name: "Personal loan", type: "loan", balance: 100, currency: "USD", annualInterestRate: 12, minimumPayment: 10, createdAt: "", updatedAt: "" },
+      ],
+    });
+    const metrics = computeMetrics(state);
+    expect(metrics.totalDebt).toBe(13_000);
+    expect(metrics.netWorth).toBe(37_000);
   });
 
   it("does not count profile.investments toward net worth — real investment accounts are the source of truth, not the legacy onboarding figure", () => {
@@ -139,6 +192,21 @@ describe("computeMetrics", () => {
       },
     });
     expect(computeMetrics(state).netWorth).toBe(0);
+  });
+
+  it("does not count the legacy onboarding savings estimate when no cash account is tracked", () => {
+    const state = makeState({
+      accounts: [],
+      profile: {
+        ...makeState().profile,
+        savings: 25_000,
+        investments: 0,
+        debt: 0,
+      },
+    });
+    const metrics = computeMetrics(state);
+    expect(metrics.availableCash).toBe(0);
+    expect(metrics.netWorth).toBe(0);
   });
 
   it("only counts this month's transactions toward monthIncome/monthExpenses", () => {
@@ -211,9 +279,121 @@ describe("futureValue", () => {
   });
 });
 
+describe("financial planning projections", () => {
+  it("calculates emergency fund coverage only from budgets marked essential", () => {
+    const state = makeState({
+      accounts: [makeAccount({ balance: 60_000 })],
+      budgets: [
+        { id: "housing", category: "Housing", monthlyLimit: 20_000, essential: true },
+        { id: "food", category: "Food", monthlyLimit: 10_000, essential: true },
+        { id: "leisure", category: "Lifestyle", monthlyLimit: 5_000, essential: false },
+      ],
+    });
+    const coverage = computeEmergencyFundCoverage(state, 3);
+    expect(coverage.essentialMonthlySpend).toBe(30_000);
+    expect(coverage.monthsCovered).toBe(2);
+    expect(coverage.targetAmount).toBe(90_000);
+    expect(coverage.shortfall).toBe(30_000);
+  });
+
+  it("forecasts cash using completed-month averages and probability-weighted pipeline income", () => {
+    const state = makeState({
+      accounts: [makeAccount({ balance: 5_000 })],
+      transactions: [
+        makeTx({ id: "income", type: "income", amount: 1_000, date: "2026-11-15T12:00:00.000Z" }),
+        makeTx({ id: "expense", type: "expense", amount: 500, date: "2026-11-20T12:00:00.000Z" }),
+      ],
+      opportunities: [{
+        id: "opp", client: "Client", amount: 1_000, expectedDate: "2027-01-15T12:00:00.000Z",
+        status: "confirmed", probability: 50, createdAt: "",
+      }],
+    });
+    const forecast = computeCashFlowForecast(state, 1, new Date("2026-12-15T12:00:00.000Z"));
+    expect(forecast.historyMonths).toBe(1);
+    expect(forecast.averageMonthlyIncome).toBe(1_000);
+    expect(forecast.averageMonthlyExpenses).toBe(500);
+    expect(forecast.months[0].pipelineIncome).toBe(500);
+    expect(forecast.months[0].closingCash).toBe(6_000);
+  });
+});
+
+describe("calculateDebtPayoffPlan", () => {
+  const debts = [
+    { id: "small-high", name: "Card", type: "credit_card" as const, balance: 1_000, currency: "KSh", annualInterestRate: 24, minimumPayment: 50, createdAt: "", updatedAt: "" },
+    { id: "large-low", name: "Loan", type: "loan" as const, balance: 5_000, currency: "KSh", annualInterestRate: 10, minimumPayment: 150, createdAt: "", updatedAt: "" },
+  ];
+
+  it("projects a finite payoff date and positive interest for amortising debt", () => {
+    const plan = calculateDebtPayoffPlan([debts[0]], makeState().profile, 50, "avalanche", new Date("2026-12-01T00:00:00.000Z"));
+    expect(plan.monthsToPayoff).not.toBeNull();
+    expect(plan.totalInterest).toBeGreaterThan(0);
+    expect(plan.totalPaid).toBeGreaterThan(1_000);
+    expect(plan.payoffDate).not.toBeNull();
+  });
+
+  it("compares avalanche and snowball strategies using the same payment budget", () => {
+    const avalanche = calculateDebtPayoffPlan(debts, makeState().profile, 200, "avalanche");
+    const snowball = calculateDebtPayoffPlan(debts, makeState().profile, 200, "snowball");
+    expect(avalanche.monthsToPayoff).not.toBeNull();
+    expect(snowball.monthsToPayoff).not.toBeNull();
+    expect(avalanche.totalInterest).toBeLessThanOrEqual(snowball.totalInterest);
+  });
+
+  it("flags debt currencies that have no exchange rate", () => {
+    const foreignDebt = { ...debts[0], balance: 100, currency: "USD" };
+    const plan = calculateDebtPayoffPlan([foreignDebt], makeState().profile);
+    expect(plan.missingFxCurrencies).toEqual(["USD"]);
+    expect(plan.monthsToPayoff).toBeNull();
+  });
+
+  it("rolls a cleared debt's unused minimum payment into the remaining balance", () => {
+    const plan = calculateDebtPayoffPlan([
+      { ...debts[0], id: "small", balance: 40, minimumPayment: 100, annualInterestRate: 0 },
+      { ...debts[1], id: "large", balance: 1_000, minimumPayment: 100, annualInterestRate: 0 },
+    ], makeState().profile, 0, "avalanche", new Date("2026-12-01T00:00:00.000Z"));
+
+    // The first debt needs only KSh 40 of its KSh 100 minimum.
+    // The unused KSh 60 is rolled into the other debt's KSh 100 minimum.
+    expect(plan.schedule[0].remaining).toBe(840);
+    expect(plan.schedule[0].paid).toBe(200);
+  });
+
+  it("does not publish a partial payoff date when any debt lacks an FX rate", () => {
+    const plan = calculateDebtPayoffPlan([
+      debts[0],
+      { ...debts[1], id: "foreign", balance: 100, currency: "USD" },
+    ], makeState().profile);
+
+    expect(plan.missingFxCurrencies).toEqual(["USD"]);
+    expect(plan.monthsToPayoff).toBeNull();
+    expect(plan.payoffDate).toBeNull();
+    expect(plan.schedule).toEqual([]);
+  });
+});
+
 // ─── computeSafeToSpend ─────────────────────────────────────────────────
 
 describe("computeSafeToSpend", () => {
+  it("converts foreign-currency recurring bills into the profile currency", () => {
+    const state = makeState({
+      profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } } },
+      accounts: [makeAccount({ id: "usd", currency: "USD" })],
+      recurring: [{
+        id: "rent",
+        type: "expense",
+        amount: 10,
+        category: "Housing",
+        accountId: "usd",
+        frequency: "monthly",
+        anchor: 1,
+        nextDate: daysFromNow(5),
+        active: true,
+        createdAt: "",
+      }],
+    });
+    expect(computeSafeToSpend(state, 20_000, 30).upcomingBills).toBe(1_300);
+  });
+
   it("subtracts only bills due within the window, and each goal's monthly reserve", () => {
     const in3Months = new Date();
     in3Months.setMonth(in3Months.getMonth() + 3);
@@ -415,6 +595,42 @@ describe("computeWeekSummary", () => {
 
 // ─── monthlySeries ──────────────────────────────────────────────────────
 
+describe("weekly financial goal contributions", () => {
+  it("groups contributions by linked goal in the profile currency", () => {
+    const state = makeState({
+      profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } } },
+      accounts: [makeAccount({ id: "usd", currency: "USD" })],
+      goals: [{ id: "g1", name: "Emergency fund", target: 20_000, saved: 0, deadline: "", createdAt: "", kind: "financial" }],
+      transactions: [
+        makeTx({ id: "contribution", type: "expense", accountId: "usd", amount: 10, goalId: "g1", date: new Date().toISOString() }),
+      ],
+    });
+    const summary = computeWeekSummary(state, new Date());
+    expect(summary.goalContributions).toEqual([{ goalId: "g1", goalName: "Emergency fund", amount: 1_300 }]);
+  });
+});
+
+describe("computeWeekSummary FX conversion", () => {
+  it("converts weekly income and expenses to the profile currency", () => {
+    const now = new Date();
+    const weekStart = new Date(now);
+    weekStart.setDate(now.getDate() - now.getDay());
+    weekStart.setHours(0, 0, 0, 0);
+    const state = makeState({
+      profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } } },
+      accounts: [makeAccount({ id: "usd", currency: "USD" })],
+      transactions: [
+        makeTx({ id: "inc", type: "income", accountId: "usd", amount: 10, date: new Date().toISOString() }),
+        makeTx({ id: "exp", type: "expense", accountId: "usd", amount: 5, date: new Date().toISOString() }),
+      ],
+    });
+    const summary = computeWeekSummary(state, weekStart);
+    expect(summary.income).toBe(1_300);
+    expect(summary.expenses).toBe(650);
+    expect(summary.net).toBe(650);
+  });
+});
+
 describe("monthlySeries", () => {
   it("returns one entry per requested month, most recent last", () => {
     const series = monthlySeries([], 3);
@@ -445,6 +661,21 @@ describe("monthlySeries", () => {
 });
 
 // ─── computePipelineMetrics ─────────────────────────────────────────────
+
+describe("monthlySeries FX conversion", () => {
+  it("uses account currency and transaction rate snapshots when supplied", () => {
+    const series = monthlySeries([
+      makeTx({ id: "usd-inc", type: "income", accountId: "usd", amount: 10, date: thisMonth(1) }),
+      makeTx({ id: "usd-exp", type: "expense", accountId: "usd", amount: 2, date: thisMonth(1) }),
+    ], 1, [makeAccount({ id: "usd", currency: "USD" })], {
+      ...makeState().profile,
+      exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } },
+    });
+    expect(series[0].income).toBe(1_300);
+    expect(series[0].expenses).toBe(260);
+    expect(series[0].net).toBe(1_040);
+  });
+});
 
 describe("computePipelineMetrics", () => {
   it("buckets opportunities by status correctly and computes a sane conversion rate", () => {
@@ -489,7 +720,7 @@ describe("computePipelineMetrics", () => {
       ],
     });
     const m = computePipelineMetrics(state);
-    expect(m.expected).toBe(1000 + 2000); // idea + confirmed (paid is "collected", not "expected")
+    expect(m.expected).toBe(2_100); // probability-weighted idea + confirmed (paid is "collected", not "expected")
     expect(m.confirmed).toBe(2000);
     expect(m.collected).toBe(3000);
     expect(m.lost).toBe(500);
@@ -529,6 +760,23 @@ describe("computeInvestmentSummary", () => {
     expect(summary.totalInvested).toBe(10_000);
     // (8000*10 + 2000*20) / 10000 = 12
     expect(summary.weightedAvgReturn).toBeCloseTo(12, 5);
+  });
+
+  it("converts investment balances and projections to the profile currency", () => {
+    const state = makeState({
+      profile: {
+        ...makeState().profile,
+        exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } },
+      },
+      accounts: [
+        makeAccount({ id: "kes-investment", type: "investment", balance: 10_000, currency: "KSh", expectedAnnualReturn: 10 }),
+        makeAccount({ id: "usd-investment", type: "investment", balance: 100, currency: "USD", expectedAnnualReturn: 20 }),
+      ],
+    });
+    const summary = computeInvestmentSummary(state);
+    expect(summary.totalInvested).toBe(23_000);
+    expect(summary.weightedAvgReturn).toBeCloseTo((10_000 * 10 + 13_000 * 20) / 23_000, 5);
+    expect(summary.missingFxCurrencies).toEqual([]);
   });
 
   it("returns a zero weighted average return when there are no investment accounts", () => {
