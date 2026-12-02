@@ -566,7 +566,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       const snapshot: NetWorthSnapshot = {
         date,
         netWorth: metrics.netWorth,
-        assets: metrics.totalAssets,
+        assets: metrics.netWorth + metrics.totalDebt,
         liabilities: metrics.totalDebt,
         currency: current.profile.currency,
         missingFxCurrencies: metrics.missingFxCurrencies,
