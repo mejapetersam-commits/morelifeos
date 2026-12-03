@@ -28,6 +28,7 @@ import type {
 import { pruneAllocations, validateAllocation } from "./allocations";
 import { computeMetrics, convertBetweenCurrencies, convertFromBase, convertToBase, exchangeRateToBase } from "./finance-utils";
 import { useSession } from "./auth-client";
+import { saveWithConflictRecovery } from "./sync-conflict-recovery";
 import { createDefaultPersonalOS, mergeLegacyPersonalOS, type GrowthItem, type PersonalOSData, type PlanTask } from "./personal-os-types";
 
 const STORAGE_KEY = "financeos:v1";
@@ -749,44 +750,14 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     saveTimer.current = setTimeout(() => {
       saveQueue.current = saveQueue.current.catch(() => undefined).then(async () => {
         try {
-          let snapshot = stateRef.current;
-          let expectedRevision = cloudRevision.current;
-          let res = await fetch("/api/finance-data", {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ data: snapshot, expectedRevision }),
+          const saved = await saveWithConflictRecovery({
+            snapshot: stateRef.current,
+            expectedRevision: cloudRevision.current,
+            fetcher: fetch,
+            merge: mergeStates,
+            normalize: normalizeFinanceState,
+            onMerged: setState,
           });
-
-          // A different device may have saved since our last revision. Pull
-          // its latest document, merge both sides (including tombstones), and
-          // retry once against the revision returned by that pull.
-          if (res.status === 409) {
-            const latestResponse = await fetch("/api/finance-data");
-            if (!latestResponse.ok) {
-              throw new Error(`GET /api/finance-data after conflict failed: ${latestResponse.status}`);
-            }
-            const latest = (await latestResponse.json()) as { data: FinanceState | null; revision: string | null };
-            if (!latest.data || !latest.revision) {
-              throw new Error("Cloud data changed, but the latest revision could not be reconciled.");
-            }
-            snapshot = mergeStates(
-              stateRef.current,
-              normalizeFinanceState(latest.data),
-            );
-            expectedRevision = latest.revision;
-            setState(snapshot);
-            res = await fetch("/api/finance-data", {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ data: snapshot, expectedRevision }),
-            });
-          }
-
-          if (!res.ok) {
-            if (res.status === 409) throw new Error("Cloud data changed again during conflict recovery. Retry after the other device finishes syncing.");
-            throw new Error(`PUT /api/finance-data failed: ${res.status}`);
-          }
-          const saved = (await res.json()) as { revision: string };
           cloudRevision.current = saved.revision;
           setSyncStatus("synced");
         } catch {
