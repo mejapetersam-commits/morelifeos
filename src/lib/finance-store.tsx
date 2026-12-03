@@ -602,7 +602,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     try {
       const raw = localStorage.getItem(storageKey);
       const loaded = raw ? normalizeFinanceState(JSON.parse(raw)) : defaultState;
-      setState(pruneAllocations(processDueRecurring(loaded)));
+      setState(applyDeletionLedger(pruneAllocations(processDueRecurring(loaded))));
     } catch {
       setState(defaultState);
     }
@@ -962,11 +962,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           const tx = s.transactions.find((t) => t.id === id);
           if (!tx) return s;
           const reversed = reverseTransaction(tx);
-          return {
+          return addDeletionMarkers({
             ...s,
             accounts: applyTxToAccounts(s.accounts, reversed),
             transactions: s.transactions.filter((t) => t.id !== id),
-          };
+          }, { transactions: [id] });
         }),
       addGoal: (g) =>
         setState((s) => {
