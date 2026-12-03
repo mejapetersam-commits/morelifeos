@@ -503,6 +503,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const importedBackupKey = `${STORAGE_KEY}:legacy-imported:${userId ?? "guest"}`;
   const hydrated = !sessionPending && hydratedForKey === storageKey;
   const cloudReady = useRef(false);
+  const cloudRevision = useRef<string | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Always-current mirror of state, readable synchronously inside async
   // callbacks without the stale-closure problem a plain effect dependency
@@ -614,7 +615,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       try {
         const res = await fetch("/api/finance-data");
         if (!res.ok) throw new Error(`GET /api/finance-data failed: ${res.status}`);
-        const body = (await res.json()) as { data: FinanceState | null };
+        const body = (await res.json()) as { data: FinanceState | null; revision: string | null };
+        cloudRevision.current = body.revision;
         if (cancelled) return;
         if (body.data) {
           const cloudData = pruneAllocations(
@@ -632,11 +634,13 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           const seedResponse = await fetch("/api/finance-data", {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(stateRef.current),
+            body: JSON.stringify({ data: stateRef.current, expectedRevision: null }),
           });
           if (!seedResponse.ok) {
             throw new Error(`PUT /api/finance-data failed: ${seedResponse.status}`);
           }
+          const seedBody = (await seedResponse.json()) as { revision: string };
+          cloudRevision.current = seedBody.revision;
         }
         if (!cancelled) {
           cloudReady.current = true;
@@ -662,9 +666,14 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         const res = await fetch("/api/finance-data", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(state),
+          body: JSON.stringify({ data: state, expectedRevision: cloudRevision.current }),
         });
-        if (!res.ok) throw new Error(`PUT /api/finance-data failed: ${res.status}`);
+        if (!res.ok) {
+          if (res.status === 409) throw new Error("Cloud data changed elsewhere. Reload to reconcile before saving again.");
+          throw new Error(`PUT /api/finance-data failed: ${res.status}`);
+        }
+        const saved = (await res.json()) as { revision: string };
+        cloudRevision.current = saved.revision;
         setSyncStatus("synced");
       } catch {
         setSyncStatus("error");
