@@ -1285,6 +1285,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           };
           return addDeletionMarkers({
             ...defaultState,
+            deletedRecords: s.deletedRecords,
             goals: retainedGoals,
             personalOS: s.personalOS ?? createDefaultPersonalOS(),
             profile: { ...defaultProfile, currency: s.profile.currency },
@@ -1316,7 +1317,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             "growth.projects": (s.personalOS?.growth.projects ?? []).map((item) => item.id),
             "growth.milestones": (s.personalOS?.growth.milestones ?? []).map((item) => item.id),
           };
-          return addDeletionMarkers(defaultState, removed);
+          return addDeletionMarkers({ ...defaultState, deletedRecords: s.deletedRecords }, removed);
         }),
       replaceState: (next) =>
         setState((current) => applyDeletionLedger({
