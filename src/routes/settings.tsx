@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { SectionHeader } from "@/components/finance-cards";
 import { useFinance } from "@/lib/finance-store";
+import { usePersonalOS } from "@/lib/personal-os-store";
 import { useTheme, type Theme } from "@/lib/theme";
 import { authClient, useSession, signOut } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
@@ -104,6 +105,7 @@ function SettingsPage() {
         {/* Account */}
         <AccountSection />
         <GoogleServicesSection />
+        <SystemTimeZoneSection />
 
         {/* Appearance */}
         <section className="rounded-2xl bg-surface-elevated p-6 shadow-soft">
@@ -186,6 +188,54 @@ function SettingsPage() {
   );
 }
 
+
+function SystemTimeZoneSection() {
+  const { data, setData, loaded } = usePersonalOS();
+  const [draft, setDraft] = useState("Africa/Nairobi");
+
+  useEffect(() => {
+    if (loaded) setDraft(data.calendar.timezone || "Africa/Nairobi");
+  }, [loaded, data.calendar.timezone]);
+
+  function saveTimezone() {
+    const timezone = draft.trim();
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: timezone }).format(new Date());
+    } catch {
+      toast.error("Enter a valid IANA time zone, such as Africa/Nairobi or Europe/London.");
+      return;
+    }
+    setData((current) => ({
+      ...current,
+      calendar: { ...current.calendar, timezone },
+    }));
+    toast.success(`System time zone set to ${timezone}.`);
+  }
+
+  return (
+    <section className="rounded-2xl bg-surface-elevated p-6 shadow-soft">
+      <h2 className="font-display text-base font-semibold">System time zone</h2>
+      <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+        This controls the day boundary and date calculations across Plan, reviews, routines and financial summaries.
+        Default: East Africa Time (Africa/Nairobi, UTC+3). You can enter any valid IANA time zone.
+      </p>
+      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="min-w-0 flex-1 space-y-2">
+          <Label htmlFor="system-timezone">IANA time zone</Label>
+          <Input
+            id="system-timezone"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="Africa/Nairobi"
+            disabled={!loaded}
+          />
+          <p className="text-xs text-muted-foreground">Examples: Africa/Nairobi, Europe/London, America/New_York, Asia/Dubai, UTC.</p>
+        </div>
+        <Button onClick={saveTimezone} disabled={!loaded || !draft.trim()}>Save time zone</Button>
+      </div>
+    </section>
+  );
+}
 
 function GoogleServicesSection() {
   const [status, setStatus] = useState<{ configured: boolean; connected: boolean; calendarAccess: boolean; loading: boolean; error?: string }>({
