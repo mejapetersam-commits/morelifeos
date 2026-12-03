@@ -14,6 +14,7 @@ import {
   computeCashFlowForecast,
 } from "./finance-utils";
 import type { FinanceState, Transaction, Account } from "./finance-types";
+import { createDefaultPersonalOS } from "./personal-os-types";
 
 // ─── Shared test fixtures ──────────────────────────────────────────────
 
@@ -127,6 +128,18 @@ describe("computeMetrics", () => {
     expect(metrics.monthIncome).toBe(1_300);
     expect(metrics.monthExpenses).toBe(260);
     expect(metrics.missingFxCurrencies).toEqual([]);
+  });
+
+  it("uses the configured EAT date boundary for monthly totals", () => {
+    const personalOS = createDefaultPersonalOS();
+    const state = makeState({
+      personalOS: { ...personalOS, calendar: { ...personalOS.calendar, timezone: "Africa/Nairobi" } },
+      transactions: [
+        makeTx({ id: "eat-december", type: "income", amount: 100, date: "2026-11-30T21:30:00.000Z" }),
+      ],
+    });
+    const metrics = computeMetrics(state);
+    expect(metrics.monthIncome).toBe(100);
   });
 
   it("flags currencies without a current exchange rate instead of silently treating them as base currency", () => {
