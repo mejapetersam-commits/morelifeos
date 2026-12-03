@@ -15,6 +15,7 @@ import {
 } from "./finance-utils";
 import type { FinanceState, Transaction, Account } from "./finance-types";
 import { createDefaultPersonalOS } from "./personal-os-types";
+import { getDateKey } from "./execution";
 
 // ─── Shared test fixtures ──────────────────────────────────────────────
 
@@ -132,7 +133,7 @@ describe("computeMetrics", () => {
 
   it("uses the configured EAT date boundary for monthly totals", () => {
     const personalOS = createDefaultPersonalOS();
-    const [year, month] = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit" }).format(new Date()).split("-").map(Number);
+    const [year, month] = getDateKey(new Date(), "Africa/Nairobi").split("-").map(Number);
     const justAfterEATMonthStart = new Date(Date.UTC(year, month - 1, 1) - 3 * 60 * 60 * 1000 + 30 * 60 * 1000).toISOString();
     const state = makeState({
       personalOS: { ...personalOS, calendar: { ...personalOS.calendar, timezone: "Africa/Nairobi" } },
