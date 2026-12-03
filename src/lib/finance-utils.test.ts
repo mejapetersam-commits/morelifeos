@@ -132,10 +132,12 @@ describe("computeMetrics", () => {
 
   it("uses the configured EAT date boundary for monthly totals", () => {
     const personalOS = createDefaultPersonalOS();
+    const [year, month] = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit" }).format(new Date()).split("-").map(Number);
+    const justAfterEATMonthStart = new Date(Date.UTC(year, month - 1, 1) - 3 * 60 * 60 * 1000 + 30 * 60 * 1000).toISOString();
     const state = makeState({
       personalOS: { ...personalOS, calendar: { ...personalOS.calendar, timezone: "Africa/Nairobi" } },
       transactions: [
-        makeTx({ id: "eat-december", type: "income", amount: 100, date: "2026-11-30T21:30:00.000Z" }),
+        makeTx({ id: "eat-month-start", type: "income", amount: 100, date: justAfterEATMonthStart }),
       ],
     });
     const metrics = computeMetrics(state);
