@@ -175,28 +175,42 @@ export function computeExecutionWeekSummary(
 ): ExecutionWeekSummary {
   const start = dateNumber(weekStartDate);
   const end = start + 7;
+  const todayNumber = dateNumber(getDateKey(todayDate, timeZone));
+  // A live review only includes dates that have started. Completed historical
+  // weeks still use all seven calendar days.
+  const effectiveEnd = Math.max(start, Math.min(end, todayNumber + 1));
   const weekEnd = keyFromDateNumber(end - 1);
-  const planned = data.tasks.filter((task) => task.status !== "cancelled" && isDateKeyInRange(task.dueDate, start, end));
+  const planned = data.tasks.filter((task) => task.status !== "cancelled" && isDateKeyInRange(task.dueDate, start, effectiveEnd));
   const completedTasks = planned.filter((task) => {
     if (!task.done && task.status !== "completed") return false;
     if (!task.completedAt) return true;
     const completedAt = Date.parse(task.completedAt);
-    return Number.isFinite(completedAt) && dateNumber(getDateKey(new Date(completedAt), timeZone)) < end;
+    return Number.isFinite(completedAt) && dateNumber(getDateKey(new Date(completedAt), timeZone)) < effectiveEnd;
   }).length;
   const completedDuringWeek = data.tasks.filter((task) => task.completedAt &&
-    isDateKeyInRange(getDateKey(new Date(task.completedAt), timeZone), start, end)).length;
+    isDateKeyInRange(getDateKey(new Date(task.completedAt), timeZone), start, effectiveEnd)).length;
   const legacyCompletedDuringWeek = planned.filter((task) => (task.done || task.status === "completed") && !task.completedAt).length;
-  const overdueTasks = data.tasks.filter((task) => task.status !== "cancelled" && !task.done && task.status !== "completed" && task.dueDate && dateNumber(task.dueDate) < end).length;
+  const overdueTasks = data.tasks.filter((task) => task.status !== "cancelled" && !task.done && task.status !== "completed" && task.dueDate && dateNumber(task.dueDate) < effectiveEnd).length;
 
   const activeRoutines = data.routines.filter((routine) => routine.active !== false);
   const routinesScheduled = activeRoutines.reduce((sum, routine) => {
     const cadence = routine.cadence.toLowerCase();
+    if (effectiveEnd <= start) return sum;
     if (cadence === "weekly") return sum + 1;
-    if (cadence === "weekdays") return sum + 5;
-    if (cadence === "custom") return sum + (routine.daysOfWeek ?? []).filter((day) => day >= 1 && day <= 5 || day === 0 || day === 6).length;
-    return sum + 7;
+    let scheduled = 0;
+    for (let day = start; day < effectiveEnd; day++) {
+      const weekday = new Date(day * 86_400_000).getUTCDay();
+      if (cadence === "weekdays") {
+        if (weekday >= 1 && weekday <= 5) scheduled += 1;
+      } else if (cadence === "custom") {
+        if ((routine.daysOfWeek ?? []).includes(weekday)) scheduled += 1;
+      } else {
+        scheduled += 1;
+      }
+    }
+    return sum + scheduled;
   }, 0);
-  const routineRecords = data.routineCheckIns.filter((item) => isDateKeyInRange(item.date, start, end));
+  const routineRecords = data.routineCheckIns.filter((item) => isDateKeyInRange(item.date, start, effectiveEnd));
   const routineKey = (item: RoutineCheckIn) => {
     const routine = activeRoutines.find((candidate) => candidate.id === item.routineId);
     return routine?.cadence.toLowerCase() === "weekly" ? item.routineId : `${item.routineId}:${item.date}`;
@@ -208,9 +222,8 @@ export function computeExecutionWeekSummary(
 
   const challengeStart = dateNumber(data.challenge.startDate);
   const challengeEnd = challengeStart + Math.max(1, data.challenge.duration || 1) - 1;
-  const todayNumber = dateNumber(getDateKey(todayDate, timeZone));
   const challengeRecords = data.challenge.checkIns.filter((item) =>
-    isDateKeyInRange(item.date, start, end) &&
+    isDateKeyInRange(item.date, start, effectiveEnd) &&
     dateNumber(item.date) >= challengeStart &&
     dateNumber(item.date) <= challengeEnd,
   );
@@ -224,7 +237,7 @@ export function computeExecutionWeekSummary(
   const challengeTracked = data.challenge.active || Boolean(data.challenge.completedAt) || data.challenge.checkIns.length > 0;
   const firstChallengeDay = challengeTracked ? Math.max(start, challengeStart) : 1;
   const completedChallengeDay = data.challenge.completedAt ? dateNumber(getDateKey(new Date(data.challenge.completedAt), timeZone)) : todayNumber - 1;
-  const lastChallengeDay = challengeTracked ? Math.min(end - 1, challengeEnd, todayNumber - 1, completedChallengeDay) : 0;
+  const lastChallengeDay = challengeTracked ? Math.min(effectiveEnd - 1, challengeEnd, todayNumber - 1, completedChallengeDay) : 0;
   for (let day = firstChallengeDay; day <= lastChallengeDay; day++) {
     if (!recordedChallengeDates.has(keyFromDateNumber(day))) implicitMissedDays += 1;
   }
@@ -232,12 +245,12 @@ export function computeExecutionWeekSummary(
 
   const growth = data.growth;
   const growthMilestonesCompleted = [growth.learning, growth.skills, growth.projects, growth.milestones, growth.goals]
-    .reduce((sum, items) => sum + completedItemsInWeek(items, start, end, timeZone), 0);
+    .reduce((sum, items) => sum + completedItemsInWeek(items, start, effectiveEnd, timeZone), 0);
 
   const goalProgressChanges = goals.flatMap((goal) => {
     const history = [...(goal.progressHistory ?? [])].sort((left, right) => left.date.localeCompare(right.date));
     const previous = history.filter((entry) => dateNumber(entry.date) < start).at(-1);
-    const current = history.filter((entry) => isDateKeyInRange(entry.date, start, end)).at(-1);
+    const current = history.filter((entry) => isDateKeyInRange(entry.date, start, effectiveEnd)).at(-1);
     if (!current || (previous && previous.progress === current.progress)) return [];
     return [{ goalId: goal.id, name: goal.name, previousProgress: previous?.progress ?? 0, currentProgress: current.progress, delta: current.progress - (previous?.progress ?? 0) }];
   });
