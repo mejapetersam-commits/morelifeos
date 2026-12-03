@@ -116,6 +116,48 @@ describe("execution date and consistency calculations", () => {
     expect(summary.challengeCompletedDays).toBe(1);
     expect(summary.challengeMissedDays).toBe(6);
   });
+  it("limits current-week task and routine denominators to elapsed EAT dates", () => {
+    const defaults = createDefaultPersonalOS();
+    const personal = {
+      ...defaults,
+      tasks: [
+        { id: "done", title: "Done", dueDate: "2026-12-01", priority: "Normal" as const, done: true, status: "completed" as const, completedAt: "2026-12-01T08:00:00.000Z" },
+        { id: "today", title: "Today", dueDate: "2026-12-02", priority: "Normal" as const, done: false, status: "open" as const },
+        { id: "tomorrow", title: "Tomorrow", dueDate: "2026-12-03", priority: "Normal" as const, done: false, status: "open" as const },
+        { id: "later", title: "Later", dueDate: "2026-12-06", priority: "Normal" as const, done: false, status: "open" as const },
+      ],
+      routines: [
+        { id: "daily", title: "Daily", cadence: "Daily", time: "" },
+        { id: "weekdays", title: "Weekdays", cadence: "Weekdays", time: "" },
+        { id: "weekly", title: "Weekly", cadence: "Weekly", time: "" },
+        { id: "custom", title: "Custom", cadence: "Custom", time: "", daysOfWeek: [1, 3, 5] },
+      ],
+      routineCheckIns: [
+        { id: "r1", routineId: "daily", date: "2026-12-01", status: "completed" as const },
+        { id: "r2", routineId: "daily", date: "2026-12-03", status: "completed" as const },
+      ],
+      growth: {
+        ...defaults.growth,
+        learning: [{ id: "g1", title: "Future milestone", detail: "", status: "Completed", targetDate: "", completedAt: "2026-12-03T08:00:00.000Z" }],
+      },
+    };
+
+    const summary = computeExecutionWeekSummary(
+      personal,
+      [],
+      "2026-11-30",
+      "Africa/Nairobi",
+      new Date("2026-12-02T12:00:00.000Z"),
+    );
+
+    expect(summary.plannedTasks).toBe(2);
+    expect(summary.completedTasks).toBe(1);
+    expect(summary.overdueTasks).toBe(1);
+    expect(summary.routinesScheduled).toBe(9);
+    expect(summary.routinesCompleted).toBe(1);
+    expect(summary.growthMilestonesCompleted).toBe(0);
+  });
+
   it("shifts date-only task deadlines without timezone drift", () => {
     expect(addDaysToDateKey("2026-12-31", 1)).toBe("2027-01-01");
     expect(addDaysToDateKey("2027-01-01", -1)).toBe("2026-12-31");
