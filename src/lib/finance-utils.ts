@@ -1296,7 +1296,7 @@ export function computeWeekSummary(
   timeZone = state.personalOS?.calendar.timezone || "Africa/Nairobi",
   todayDate = new Date(),
 ): WeekSummary {
-  const startKey = getDateKey(weekStart, timeZone);
+  const startKey = weekStart.toISOString().slice(0, 10);
   const endKey = addDaysToDateKey(startKey, 7);
   const todayKey = getDateKey(todayDate, timeZone);
   const effectiveEndKey = todayKey < endKey ? addDaysToDateKey(todayKey, 1) : endKey;
