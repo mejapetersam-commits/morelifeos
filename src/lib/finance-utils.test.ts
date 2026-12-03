@@ -580,7 +580,9 @@ describe("parseCsvRows", () => {
 describe("computeWeekSummary", () => {
   it("only includes transactions within the 7-day window starting at weekStart", () => {
     const monday = new Date();
-    monday.setHours(0, 0, 0, 0);
+    monday.setUTCHours(0, 0, 0, 0);
+    const weekday = monday.getUTCDay();
+    monday.setUTCDate(monday.getUTCDate() - ((weekday + 6) % 7) - 7);
     const inWeek = new Date(monday.getTime() + 2 * 86_400_000).toISOString();
     const outOfWeek = new Date(monday.getTime() - 2 * 86_400_000).toISOString();
 
