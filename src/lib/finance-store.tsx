@@ -468,6 +468,87 @@ function mergeNetWorthSnapshots(local: NetWorthSnapshot[], cloud: NetWorthSnapsh
   return Array.from(byDate.values()).sort((left, right) => left.date.localeCompare(right.date)).slice(-365);
 }
 
+
+function mergeDeletionLedgers(...ledgers: Array<Record<string, string[]> | undefined>): Record<string, string[]> {
+  const merged: Record<string, Set<string>> = {};
+  for (const ledger of ledgers) {
+    for (const [collection, ids] of Object.entries(ledger ?? {})) {
+      merged[collection] ??= new Set<string>();
+      for (const id of ids ?? []) merged[collection].add(id);
+    }
+  }
+  return Object.fromEntries(Object.entries(merged).map(([key, ids]) => [key, Array.from(ids)]));
+}
+
+function applyDeletionLedger(state: FinanceState): FinanceState {
+  const deleted = state.deletedRecords ?? {};
+  const without = <T extends { id: string }>(collection: string, items: T[]) => {
+    const ids = new Set(deleted[collection] ?? []);
+    return items.filter((item) => !ids.has(item.id));
+  };
+  const personal = state.personalOS ?? createDefaultPersonalOS();
+  const personalOS: PersonalOSData = {
+    ...personal,
+    tasks: without("tasks", personal.tasks ?? []),
+    routines: without("routines", personal.routines ?? []),
+    routineCheckIns: (personal.routineCheckIns ?? []).filter((item) => !(deleted.routineCheckIns ?? []).includes(item.routineId + ":" + item.date)),
+    challenge: {
+      ...personal.challenge,
+      commitments: without("commitments", personal.challenge?.commitments ?? []),
+      checkIns: (personal.challenge?.checkIns ?? []).filter((item) => !(deleted.challengeCheckIns ?? []).includes(item.date)),
+    },
+    growth: {
+      ...personal.growth,
+      goals: without("growth.goals", personal.growth?.goals ?? []),
+      learning: without("growth.learning", personal.growth?.learning ?? []),
+      skills: without("growth.skills", personal.growth?.skills ?? []),
+      projects: without("growth.projects", personal.growth?.projects ?? []),
+      milestones: without("growth.milestones", personal.growth?.milestones ?? []),
+    },
+  };
+  return {
+    ...state,
+    accounts: without("accounts", state.accounts),
+    transactions: without("transactions", state.transactions),
+    goals: without("goals", state.goals),
+    reviews: without("reviews", state.reviews),
+    budgets: without("budgets", state.budgets),
+    recurring: without("recurring", state.recurring),
+    opportunities: without("opportunities", state.opportunities),
+    incomeSources: without("incomeSources", state.incomeSources),
+    inbox: without("inbox", state.inbox),
+    decisions: without("decisions", state.decisions),
+    allocations: without("allocations", state.allocations ?? []),
+    debts: without("debts", state.debts ?? []),
+    personalOS,
+  };
+}
+
+function addDeletionMarkers(state: FinanceState, additions: Record<string, string[]>): FinanceState {
+  return { ...state, deletedRecords: mergeDeletionLedgers(state.deletedRecords, additions) };
+}
+
+function findRemovedIds<T extends { id: string }>(before: T[], after: T[]): string[] {
+  const remaining = new Set(after.map((item) => item.id));
+  return before.filter((item) => !remaining.has(item.id)).map((item) => item.id);
+}
+
+function personalOSDeletionMarkers(before: PersonalOSData, after: PersonalOSData): Record<string, string[]> {
+  const markers: Record<string, string[]> = {};
+  const add = (key: string, ids: string[]) => { if (ids.length) markers[key] = ids; };
+  add("tasks", findRemovedIds(before.tasks ?? [], after.tasks ?? []));
+  add("routines", findRemovedIds(before.routines ?? [], after.routines ?? []));
+  const routineKeys = new Set((after.routineCheckIns ?? []).map((item) => item.routineId + ":" + item.date));
+  add("routineCheckIns", (before.routineCheckIns ?? []).filter((item) => !routineKeys.has(item.routineId + ":" + item.date)).map((item) => item.routineId + ":" + item.date));
+  add("commitments", findRemovedIds(before.challenge?.commitments ?? [], after.challenge?.commitments ?? []));
+  const challengeDates = new Set((after.challenge?.checkIns ?? []).map((item) => item.date));
+  add("challengeCheckIns", (before.challenge?.checkIns ?? []).filter((item) => !challengeDates.has(item.date)).map((item) => item.date));
+  for (const key of ["goals", "learning", "skills", "projects", "milestones"] as const) {
+    add("growth." + key, findRemovedIds(before.growth?.[key] ?? [], after.growth?.[key] ?? []));
+  }
+  return markers;
+}
+
 export function mergeStates(local: FinanceState, cloud: FinanceState): FinanceState {
   return {
     profile: mergeProfile(local.profile, cloud.profile),
