@@ -193,6 +193,38 @@ function Reviews() {
               addDecision({ ...d, followUpDate: followUp.toISOString() });
             }}
           />
+          {state.decisions.length > 0 && (
+            <div className="mt-6 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-sm font-semibold">Tracked decisions</h3>
+                <span className="text-xs text-muted-foreground">{state.decisions.length} total</span>
+              </div>
+              {state.decisions.map((decision) => (
+                <div key={decision.id} className="rounded-xl border border-border/70 bg-surface-elevated p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">{decision.description}</p>
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                        <span>Decided {new Date(decision.date).toLocaleDateString()}</span>
+                        {decision.amount !== undefined && <span className="num">{formatMoney(decision.amount, currency)}</span>}
+                        <span>{decision.outcome ? "Outcome recorded" : `Follow-up ${new Date(decision.followUpDate).toLocaleDateString()}`}</span>
+                      </div>
+                      {decision.expectedOutcome && <p className="mt-2 text-xs text-muted-foreground">Expected: {decision.expectedOutcome}</p>}
+                      {decision.outcome && (
+                        <div className="mt-2">
+                          <span className={`rounded-full px-2 py-1 text-[11px] font-medium ${outcomeMeta[decision.outcome].className}`}>{outcomeMeta[decision.outcome].label}</span>
+                          {decision.outcomeNote && <p className="mt-2 text-xs text-muted-foreground">{decision.outcomeNote}</p>}
+                        </div>
+                      )}
+                    </div>
+                    <Button size="icon" variant="ghost" aria-label="Delete decision" onClick={() => removeDecision(decision.id)}>
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {state.reviews.length > 0 && (
@@ -200,18 +232,16 @@ function Reviews() {
             <h2 className="mb-4 font-display text-xl font-semibold">Previous reflections</h2>
             <div className="space-y-4">
               {state.reviews.map((r) => {
-                const reviewDate = new Date(r.weekOf);
-                const weekStats = r.financeSnapshot ?? computeWeekSummary(state, reviewDate);
-                const reviewWeekKey = getDateKey(reviewDate, timezone);
-                const weekExecution = r.executionSnapshot ?? computeExecutionWeekSummary(personalData, state.goals, reviewWeekKey, timezone);
+                const weekStats = r.financeSnapshot;
+                const weekExecution = r.executionSnapshot;
                 const weekDecisions = decisionsForWeek(r.weekOf);
                 return (
                   <div key={r.id} className="rounded-2xl bg-surface-elevated p-6 shadow-soft">
                     <div className="text-xs uppercase tracking-widest text-muted-foreground">
                       Week of {new Date(r.weekOf).toLocaleDateString()}
                     </div>
-                    <WeekStats summary={weekStats} currency={currency} compact />
-                    {personalLoaded && <ExecutionWeekStats summary={weekExecution} compact />}
+                    {weekStats ? <WeekStats summary={weekStats} currency={currency} compact /> : <p className="mt-3 text-xs text-muted-foreground">Financial metrics were not captured when this older review was saved.</p>}
+                    {weekExecution ? <ExecutionWeekStats summary={weekExecution} compact /> : <p className="mt-3 text-xs text-muted-foreground">Execution metrics were not captured when this older review was saved.</p>}
                     <div className="mt-4 grid gap-4 text-sm md:grid-cols-2">
                       {r.wentWell && <Entry label="Went well">{r.wentWell}</Entry>}
                       {r.challenged && <Entry label="Challenged">{r.challenged}</Entry>}
