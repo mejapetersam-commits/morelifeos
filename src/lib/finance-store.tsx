@@ -1263,17 +1263,53 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       removeDebt: (id) =>
         setState((s) => addDeletionMarkers({ ...s, debts: (s.debts ?? []).filter((debt) => debt.id !== id) }, { debts: [id] })),
       resetFinancialData: () =>
-        setState((s) => ({
-          ...defaultState,
-          // Financial resets must not erase personal goals or planning/growth records.
-          goals: s.goals.filter((goal) => goal.kind === "personal"),
-          personalOS: s.personalOS ?? createDefaultPersonalOS(),
-          // Keep the display currency so a reset app isn't suddenly foreign.
-          profile: { ...defaultProfile, currency: s.profile.currency },
-        })),
-      reset: () => setState(defaultState),
+        setState((s) => {
+          const retainedGoals = s.goals.filter((goal) => goal.kind === "personal");
+          const removedGoalIds = s.goals.filter((goal) => goal.kind !== "personal").map((goal) => goal.id);
+          const removed = {
+            accounts: s.accounts.map((item) => item.id),
+            transactions: s.transactions.map((item) => item.id),
+            goals: removedGoalIds,
+            reviews: s.reviews.map((item) => item.id),
+            budgets: s.budgets.map((item) => item.id),
+            recurring: s.recurring.map((item) => item.id),
+            opportunities: s.opportunities.map((item) => item.id),
+            incomeSources: s.incomeSources.map((item) => item.id),
+            inbox: s.inbox.map((item) => item.id),
+            decisions: s.decisions.map((item) => item.id),
+            allocations: s.allocations.map((item) => item.id),
+            debts: (s.debts ?? []).map((item) => item.id),
+          };
+          return addDeletionMarkers({
+            ...defaultState,
+            goals: retainedGoals,
+            personalOS: s.personalOS ?? createDefaultPersonalOS(),
+            profile: { ...defaultProfile, currency: s.profile.currency },
+          }, removed);
+        }),
+      reset: () =>
+        setState((s) => {
+          const removed = {
+            accounts: s.accounts.map((item) => item.id),
+            transactions: s.transactions.map((item) => item.id),
+            goals: s.goals.map((item) => item.id),
+            reviews: s.reviews.map((item) => item.id),
+            budgets: s.budgets.map((item) => item.id),
+            recurring: s.recurring.map((item) => item.id),
+            opportunities: s.opportunities.map((item) => item.id),
+            incomeSources: s.incomeSources.map((item) => item.id),
+            inbox: s.inbox.map((item) => item.id),
+            decisions: s.decisions.map((item) => item.id),
+            allocations: s.allocations.map((item) => item.id),
+            debts: (s.debts ?? []).map((item) => item.id),
+          };
+          return addDeletionMarkers(defaultState, removed);
+        }),
       replaceState: (next) =>
-        setState(pruneAllocations(processDueRecurring({ ...defaultState, ...next }))),
+        setState((current) => applyDeletionLedger({
+          ...pruneAllocations(processDueRecurring({ ...defaultState, ...next })),
+          deletedRecords: mergeDeletionLedgers(current.deletedRecords, next.deletedRecords),
+        })),
       syncStatus,
     }),
     [state, syncStatus, hydrated, legacyBackupAvailable, storageKey, importedBackupKey],
