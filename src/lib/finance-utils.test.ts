@@ -14,6 +14,8 @@ import {
   computeCashFlowForecast,
 } from "./finance-utils";
 import type { FinanceState, Transaction, Account } from "./finance-types";
+import { createDefaultPersonalOS } from "./personal-os-types";
+import { getDateKey } from "./execution";
 
 // ─── Shared test fixtures ──────────────────────────────────────────────
 
@@ -127,6 +129,20 @@ describe("computeMetrics", () => {
     expect(metrics.monthIncome).toBe(1_300);
     expect(metrics.monthExpenses).toBe(260);
     expect(metrics.missingFxCurrencies).toEqual([]);
+  });
+
+  it("uses the configured EAT date boundary for monthly totals", () => {
+    const personalOS = createDefaultPersonalOS();
+    const [year, month] = getDateKey(new Date(), "Africa/Nairobi").split("-").map(Number);
+    const justAfterEATMonthStart = new Date(Date.UTC(year, month - 1, 1) - 3 * 60 * 60 * 1000 + 30 * 60 * 1000).toISOString();
+    const state = makeState({
+      personalOS: { ...personalOS, calendar: { ...personalOS.calendar, timezone: "Africa/Nairobi" } },
+      transactions: [
+        makeTx({ id: "eat-month-start", type: "income", amount: 100, date: justAfterEATMonthStart }),
+      ],
+    });
+    const metrics = computeMetrics(state);
+    expect(metrics.monthIncome).toBe(100);
   });
 
   it("flags currencies without a current exchange rate instead of silently treating them as base currency", () => {
@@ -565,7 +581,9 @@ describe("parseCsvRows", () => {
 describe("computeWeekSummary", () => {
   it("only includes transactions within the 7-day window starting at weekStart", () => {
     const monday = new Date();
-    monday.setHours(0, 0, 0, 0);
+    monday.setUTCHours(0, 0, 0, 0);
+    const weekday = monday.getUTCDay();
+    monday.setUTCDate(monday.getUTCDate() - ((weekday + 6) % 7) - 7);
     const inWeek = new Date(monday.getTime() + 2 * 86_400_000).toISOString();
     const outOfWeek = new Date(monday.getTime() - 2 * 86_400_000).toISOString();
 
@@ -583,6 +601,23 @@ describe("computeWeekSummary", () => {
     expect(summary.net).toBe(7_000);
     expect(summary.topCategory).toBe("Food");
     expect(summary.txCount).toBe(2);
+  });
+
+  it("excludes transactions dated after the current EAT day from a live weekly review", () => {
+    const state = makeState({
+      transactions: [
+        makeTx({ id: "past", type: "income", amount: 100, date: "2026-12-01T08:00:00.000Z" }),
+        makeTx({ id: "future", type: "income", amount: 900, date: "2026-12-03T08:00:00.000Z" }),
+      ],
+    });
+    const summary = computeWeekSummary(
+      state,
+      new Date("2026-11-30T00:00:00.000Z"),
+      "Africa/Nairobi",
+      new Date("2026-12-02T12:00:00.000Z"),
+    );
+    expect(summary.income).toBe(100);
+    expect(summary.txCount).toBe(1);
   });
 
   it("reports zero transactions for a week with no activity", () => {

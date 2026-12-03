@@ -80,6 +80,17 @@ export type PersonalOSData = {
   legacyImportedAt?: string;
 };
 
+function getNairobiDateKey(date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Nairobi",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
 export function createDefaultPersonalOS(): PersonalOSData {
   return {
     tasks: [],
@@ -89,7 +100,7 @@ export function createDefaultPersonalOS(): PersonalOSData {
     challenge: {
       name: "Consistency Challenge",
       duration: 30,
-      startDate: new Date().toISOString().slice(0, 10),
+      startDate: getNairobiDateKey(),
       commitments: [],
       active: false,
       checkIns: [],
@@ -99,7 +110,7 @@ export function createDefaultPersonalOS(): PersonalOSData {
     calendar: {
       embedUrl: "",
       label: "My Google Calendar",
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Nairobi",
+      timezone: "Africa/Nairobi",
     },
     growth: { goals: [], learning: [], skills: [], projects: [], milestones: [] },
     ai: { provider: "openai" },
