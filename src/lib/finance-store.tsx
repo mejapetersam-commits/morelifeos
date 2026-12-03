@@ -629,11 +629,14 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             return mergeStates(current, cloudData);
           });
         } else {
-          await fetch("/api/finance-data", {
+          const seedResponse = await fetch("/api/finance-data", {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(stateRef.current),
           });
+          if (!seedResponse.ok) {
+            throw new Error(`PUT /api/finance-data failed: ${seedResponse.status}`);
+          }
         }
         if (!cancelled) {
           cloudReady.current = true;
