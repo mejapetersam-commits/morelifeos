@@ -49,10 +49,9 @@ function Reviews() {
   const currency = state.profile.currency;
   const timezone = personalData.calendar.timezone || "Africa/Nairobi";
   const thisWeekStart = mondayOf(new Date(), timezone);
-  const thisWeek = computeWeekSummary(state, thisWeekStart);
+  const thisWeek = computeWeekSummary(state, thisWeekStart, timezone);
   const executionThisWeek = computeExecutionWeekSummary(personalData, state.goals, getDateKey(thisWeekStart, timezone), timezone);
-  const nextWeekStart = new Date(thisWeekStart);
-  nextWeekStart.setDate(nextWeekStart.getDate() + 7);
+  const nextWeekStart = new Date(thisWeekStart.getTime() + 7 * 86_400_000);
   const nextWeekDateKey = getDateKey(nextWeekStart, timezone);
 
   const dueDecisions = state.decisions.filter(
@@ -87,7 +86,7 @@ function Reviews() {
   const submit = () => {
     if (!personalLoaded || !Object.values(form).some((v) => v.trim())) return;
     const weekEndDate = new Date(thisWeekStart);
-    weekEndDate.setDate(weekEndDate.getDate() + 6);
+    weekEndDate.setUTCDate(weekEndDate.getUTCDate() + 6);
     addReview({
       weekOf: thisWeekStart.toISOString(),
       ...form,
