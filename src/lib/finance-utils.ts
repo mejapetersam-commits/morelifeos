@@ -1,4 +1,5 @@
 import { isFinancialGoal } from "./finance-types";
+import { getDateKey, addDaysToDateKey } from "./execution";
 import type {
   Account,
   CompoundingFrequency,
@@ -1287,16 +1288,21 @@ export interface WeekSummary {
 }
 
 /** What actually happened in the 7 days starting at weekStart — the data context a review should be reflecting on, not a blank page. */
-export function computeWeekSummary(state: FinanceState, weekStart: Date): WeekSummary {
-  const start = new Date(weekStart);
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 7);
+export function computeWeekSummary(
+  state: FinanceState,
+  weekStart: Date,
+  timeZone = state.personalOS?.calendar.timezone || "Africa/Nairobi",
+  todayDate = new Date(),
+): WeekSummary {
+  const startKey = getDateKey(weekStart, timeZone);
+  const endKey = addDaysToDateKey(startKey, 7);
+  const todayKey = getDateKey(todayDate, timeZone);
+  const effectiveEndKey = todayKey < endKey ? addDaysToDateKey(todayKey, 1) : endKey;
 
   const txs = state.transactions.filter((t) => {
     if (t.isOpeningBalance) return false;
-    const d = new Date(t.date);
-    return d >= start && d < end;
+    const transactionKey = getDateKey(new Date(t.date), timeZone);
+    return transactionKey >= startKey && transactionKey < effectiveEndKey;
   });
 
   const missingFx = new Set<string>();
