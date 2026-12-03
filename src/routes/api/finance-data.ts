@@ -52,7 +52,9 @@ export const Route = createFileRoute("/api/finance-data")({
           return new Response("Invalid expectedRevision", { status: 400 });
         }
 
-        const now = new Date();
+        const now = payload.expectedRevision === null
+          ? new Date()
+          : new Date(Math.max(Date.now(), Date.parse(payload.expectedRevision) + 1));
         if (payload.expectedRevision === null) {
           const inserted = await db()
             .insert(financeData)
