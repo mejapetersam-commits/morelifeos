@@ -585,6 +585,23 @@ describe("computeWeekSummary", () => {
     expect(summary.txCount).toBe(2);
   });
 
+  it("excludes transactions dated after the current EAT day from a live weekly review", () => {
+    const state = makeState({
+      transactions: [
+        makeTx({ id: "past", type: "income", amount: 100, date: "2026-12-01T08:00:00.000Z" }),
+        makeTx({ id: "future", type: "income", amount: 900, date: "2026-12-03T08:00:00.000Z" }),
+      ],
+    });
+    const summary = computeWeekSummary(
+      state,
+      new Date("2026-11-30T00:00:00.000Z"),
+      "Africa/Nairobi",
+      new Date("2026-12-02T12:00:00.000Z"),
+    );
+    expect(summary.income).toBe(100);
+    expect(summary.txCount).toBe(1);
+  });
+
   it("reports zero transactions for a week with no activity", () => {
     const state = makeState();
     const summary = computeWeekSummary(state, new Date());
