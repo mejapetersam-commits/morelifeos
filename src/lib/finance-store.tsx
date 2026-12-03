@@ -1302,6 +1302,16 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             decisions: s.decisions.map((item) => item.id),
             allocations: s.allocations.map((item) => item.id),
             debts: (s.debts ?? []).map((item) => item.id),
+            tasks: (s.personalOS?.tasks ?? []).map((item) => item.id),
+            routines: (s.personalOS?.routines ?? []).map((item) => item.id),
+            routineCheckIns: (s.personalOS?.routineCheckIns ?? []).map((item) => item.routineId + ":" + item.date),
+            commitments: (s.personalOS?.challenge.commitments ?? []).map((item) => item.id),
+            challengeCheckIns: (s.personalOS?.challenge.checkIns ?? []).map((item) => item.date),
+            "growth.goals": (s.personalOS?.growth.goals ?? []).map((item) => item.id),
+            "growth.learning": (s.personalOS?.growth.learning ?? []).map((item) => item.id),
+            "growth.skills": (s.personalOS?.growth.skills ?? []).map((item) => item.id),
+            "growth.projects": (s.personalOS?.growth.projects ?? []).map((item) => item.id),
+            "growth.milestones": (s.personalOS?.growth.milestones ?? []).map((item) => item.id),
           };
           return addDeletionMarkers(defaultState, removed);
         }),
