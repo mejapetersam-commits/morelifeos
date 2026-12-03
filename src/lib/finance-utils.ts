@@ -114,15 +114,15 @@ export function startOfMonth(d = new Date()) {
   return new Date(d.getFullYear(), d.getMonth(), 1);
 }
 
-export function inMonth(iso: string, ref = new Date()) {
-  const d = new Date(iso);
-  return d.getFullYear() === ref.getFullYear() && d.getMonth() === ref.getMonth();
+export function inMonth(iso: string, ref = new Date(), timeZone = "Africa/Nairobi") {
+  return getDateKey(new Date(iso), timeZone).slice(0, 7) === getDateKey(ref, timeZone).slice(0, 7);
 }
 
-export function inPrevMonth(iso: string, ref = new Date()) {
-  const d = new Date(iso);
-  const p = new Date(ref.getFullYear(), ref.getMonth() - 1, 1);
-  return d.getFullYear() === p.getFullYear() && d.getMonth() === p.getMonth();
+export function inPrevMonth(iso: string, ref = new Date(), timeZone = "Africa/Nairobi") {
+  const [year, month] = getDateKey(ref, timeZone).slice(0, 7).split("-").map(Number);
+  const previousMonth = new Date(Date.UTC(year, month - 2, 1));
+  const previousKey = `${previousMonth.getUTCFullYear()}-${String(previousMonth.getUTCMonth() + 1).padStart(2, "0")}`;
+  return getDateKey(new Date(iso), timeZone).slice(0, 7) === previousKey;
 }
 
 export interface FinanceMetrics {
@@ -175,6 +175,7 @@ export function computeMetrics(state: FinanceState): FinanceMetrics {
   const byCategory: Record<string, number> = {};
   const prevByCategory: Record<string, number> = {};
 
+  const timeZone = state.personalOS?.calendar.timezone || "Africa/Nairobi";
   for (const transaction of state.transactions) {
     if (transaction.isOpeningBalance) continue;
     const amount = transactionToBase(state, transaction);
@@ -183,13 +184,13 @@ export function computeMetrics(state: FinanceState): FinanceMetrics {
       if (account) missingFx.add(account.currency);
       continue;
     }
-    if (inMonth(transaction.date)) {
+    if (inMonth(transaction.date, new Date(), timeZone)) {
       if (transaction.type === "income") monthIncome += amount;
       else if (transaction.type === "expense") {
         monthExpenses += amount;
         byCategory[transaction.category] = (byCategory[transaction.category] || 0) + amount;
       }
-    } else if (inPrevMonth(transaction.date)) {
+    } else if (inPrevMonth(transaction.date, new Date(), timeZone)) {
       if (transaction.type === "income") prevIncome += amount;
       else if (transaction.type === "expense") {
         prevExpenses += amount;
@@ -438,17 +439,18 @@ export function generateInsights(state: FinanceState, m: FinanceMetrics): Insigh
   return out;
 }
 
-export function monthlySeries(txs: Transaction[], months = 6, accounts: Account[] = [], profile?: Profile) {
+export function monthlySeries(txs: Transaction[], months = 6, accounts: Account[] = [], profile?: Profile, timeZone = "Africa/Nairobi") {
   const now = new Date();
+  const [year, month] = getDateKey(now, timeZone).slice(0, 7).split("-").map(Number);
   const out: { label: string; income: number; expenses: number; net: number }[] = [];
   for (let i = months - 1; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const d = new Date(Date.UTC(year, month - 1 - i, 1));
+    const monthKey = getDateKey(d, "UTC").slice(0, 7);
     let inc = 0;
     let exp = 0;
     for (const t of txs) {
       if (t.isOpeningBalance) continue;
-      const td = new Date(t.date);
-      if (td.getFullYear() === d.getFullYear() && td.getMonth() === d.getMonth()) {
+      if (getDateKey(new Date(t.date), timeZone).slice(0, 7) === monthKey) {
         const account = accounts.find((item) => item.id === t.accountId);
         const snapshotIsCurrent = profile && t.exchangeRateBaseCurrency === profile.currency;
         const rate = !profile
@@ -463,7 +465,7 @@ export function monthlySeries(txs: Transaction[], months = 6, accounts: Account[
       }
     }
     out.push({
-      label: d.toLocaleString(undefined, { month: "short" }),
+      label: d.toLocaleString(undefined, { month: "short", timeZone: "UTC" }),
       income: inc,
       expenses: exp,
       net: inc - exp,
