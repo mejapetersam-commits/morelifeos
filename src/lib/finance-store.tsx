@@ -588,6 +588,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const hydrated = !sessionPending && hydratedForKey === storageKey;
   const cloudReady = useRef(false);
   const cloudRevision = useRef<string | null>(null);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Always-current mirror of state, readable synchronously inside async
   // callbacks without the stale-closure problem a plain effect dependency
@@ -745,23 +746,25 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     if (!hydrated || sessionPending || !userId || !cloudReady.current) return;
     setSyncStatus("syncing");
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      try {
-        const res = await fetch("/api/finance-data", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ data: state, expectedRevision: cloudRevision.current }),
-        });
-        if (!res.ok) {
-          if (res.status === 409) throw new Error("Cloud data changed elsewhere. Reload to reconcile before saving again.");
-          throw new Error(`PUT /api/finance-data failed: ${res.status}`);
+    saveTimer.current = setTimeout(() => {
+      saveQueue.current = saveQueue.current.catch(() => undefined).then(async () => {
+        try {
+          const res = await fetch("/api/finance-data", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ data: stateRef.current, expectedRevision: cloudRevision.current }),
+          });
+          if (!res.ok) {
+            if (res.status === 409) throw new Error("Cloud data changed elsewhere. Reload to reconcile before saving again.");
+            throw new Error(`PUT /api/finance-data failed: ${res.status}`);
+          }
+          const saved = (await res.json()) as { revision: string };
+          cloudRevision.current = saved.revision;
+          setSyncStatus("synced");
+        } catch {
+          setSyncStatus("error");
         }
-        const saved = (await res.json()) as { revision: string };
-        cloudRevision.current = saved.revision;
-        setSyncStatus("synced");
-      } catch {
-        setSyncStatus("error");
-      }
+      });
     }, 1200);
     return () => clearTimeout(saveTimer.current);
   }, [state, hydrated, sessionPending, userId]);
