@@ -135,6 +135,58 @@ describe("mergeById", () => {
   });
 });
 
+
+describe("deletion tombstones", () => {
+  it("does not resurrect a deleted financial record while retaining cloud-only additions", () => {
+    const local = makeState({
+      goals: [makeGoal({ id: "local-only" })],
+      deletedRecords: { goals: ["deleted-goal"] },
+    });
+    const cloud = makeState({
+      goals: [makeGoal({ id: "deleted-goal" }), makeGoal({ id: "cloud-only" })],
+    });
+
+    const merged = mergeStates(local, cloud);
+    expect(merged.goals.map((goal) => goal.id).sort()).toEqual(["cloud-only", "local-only"]);
+    expect(merged.deletedRecords?.goals).toContain("deleted-goal");
+  });
+
+  it("does not resurrect deleted Plan and Growth records from a stale cloud snapshot", () => {
+    const localPersonal = createDefaultPersonalOS();
+    localPersonal.updatedAt = "2026-12-03T10:00:00.000Z";
+    localPersonal.tasks = [{ id: "new-task", title: "New task", dueDate: "2026-12-04", priority: "Normal", done: false }];
+    const cloudPersonal = createDefaultPersonalOS();
+    cloudPersonal.tasks = [
+      { id: "removed-task", title: "Old task", dueDate: "2026-12-01", priority: "Normal", done: false },
+      { id: "new-task", title: "New task", dueDate: "2026-12-04", priority: "Normal", done: false },
+    ];
+    cloudPersonal.growth.learning = [
+      { id: "removed-learning", title: "Old course", detail: "", status: "Active", targetDate: "" },
+      { id: "cloud-learning", title: "Cloud course", detail: "", status: "Active", targetDate: "" },
+    ];
+
+    const merged = mergeStates(
+      makeState({
+        personalOS: localPersonal,
+        deletedRecords: { tasks: ["removed-task"], "growth.learning": ["removed-learning"] },
+      }),
+      makeState({ personalOS: cloudPersonal }),
+    );
+    expect(merged.personalOS?.tasks.map((task) => task.id)).toEqual(["new-task"]);
+    expect(merged.personalOS?.growth.learning.map((item) => item.id)).toEqual(["cloud-learning"]);
+  });
+
+  it("unions deletion ledgers from both devices before filtering merged records", () => {
+    const local = makeState({ deletedRecords: { goals: ["deleted-local"] } });
+    const cloud = makeState({
+      goals: [makeGoal({ id: "deleted-local" }), makeGoal({ id: "deleted-cloud" })],
+      deletedRecords: { goals: ["deleted-cloud"] },
+    });
+    expect(mergeStates(local, cloud).goals).toHaveLength(0);
+    expect(mergeStates(local, cloud).deletedRecords?.goals.sort()).toEqual(["deleted-cloud", "deleted-local"]);
+  });
+});
+
 describe("mergeStates — regression test for the goals-not-saving bug", () => {
   it("preserves a goal added locally during the cloud pull window instead of discarding it", () => {
     // This is exactly the scenario that was losing data: the cloud pull
