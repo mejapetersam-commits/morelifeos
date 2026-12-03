@@ -904,13 +904,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           accounts: s.accounts.map((a) => (a.id === id ? { ...a, ...patch } : a)),
         })),
       removeAccount: (id) =>
-        setState((s) => ({
-          ...s,
-          accounts: s.accounts.filter((a) => a.id !== id),
-          transactions: s.transactions.filter((t) => t.accountId !== id && t.toAccountId !== id),
-          // Dependent records must never outlive their account.
-          allocations: s.allocations.filter((al) => al.accountId !== id),
-        })),
+        setState((s) => {
+          const transactions = s.transactions.filter((t) => t.accountId === id || t.toAccountId === id).map((t) => t.id);
+          const allocations = s.allocations.filter((al) => al.accountId === id).map((al) => al.id);
+          const next = { ...s, accounts: s.accounts.filter((a) => a.id !== id), transactions: s.transactions.filter((t) => t.accountId !== id && t.toAccountId !== id), allocations: s.allocations.filter((al) => al.accountId !== id) };
+          return addDeletionMarkers(next, { accounts: [id], transactions, allocations });
+        }),
       addTransaction: (t) =>
         setState((s) => {
           const tx = prepareTransaction(s, { ...t, id: uid() });
@@ -1023,11 +1022,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           };
         }),
       removeGoal: (id) =>
-        setState((s) => ({
-          ...s,
-          goals: s.goals.filter((g) => g.id !== id),
-          allocations: s.allocations.filter((al) => al.goalId !== id),
-        })),
+        setState((s) => {
+          const allocations = s.allocations.filter((al) => al.goalId === id).map((al) => al.id);
+          return addDeletionMarkers({ ...s, goals: s.goals.filter((g) => g.id !== id), allocations: s.allocations.filter((al) => al.goalId !== id) }, { goals: [id], allocations });
+        }),
       setAllocation: (goalId, accountId, amount) =>
         setState((s) => {
           const existing = s.allocations.find(
@@ -1060,7 +1058,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           return { ...s, allocations: [...s.allocations, allocation] };
         }),
       removeAllocation: (id) =>
-        setState((s) => ({ ...s, allocations: s.allocations.filter((a) => a.id !== id) })),
+        setState((s) => addDeletionMarkers({ ...s, allocations: s.allocations.filter((a) => a.id !== id) }, { allocations: [id] })),
       contributeToGoal: (goalId, accountId, amount) =>
         setState((s) => {
           if (!Number.isFinite(amount) || amount <= 0) return s;
@@ -1100,7 +1098,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           budgets: s.budgets.map((b) => (b.id === id ? { ...b, ...patch } : b)),
         })),
       removeBudget: (id) =>
-        setState((s) => ({ ...s, budgets: s.budgets.filter((b) => b.id !== id) })),
+        setState((s) => addDeletionMarkers({ ...s, budgets: s.budgets.filter((b) => b.id !== id) }, { budgets: [id] })),
       addRecurring: (r) =>
         setState((s) => ({
           ...s,
@@ -1112,7 +1110,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           recurring: s.recurring.map((r) => (r.id === id ? { ...r, ...patch } : r)),
         })),
       removeRecurring: (id) =>
-        setState((s) => ({ ...s, recurring: s.recurring.filter((r) => r.id !== id) })),
+        setState((s) => addDeletionMarkers({ ...s, recurring: s.recurring.filter((r) => r.id !== id) }, { recurring: [id] })),
       addOpportunity: (o) =>
         setState((s) => ({
           ...s,
@@ -1127,7 +1125,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           opportunities: s.opportunities.map((o) => (o.id === id ? { ...o, ...patch } : o)),
         })),
       removeOpportunity: (id) =>
-        setState((s) => ({ ...s, opportunities: s.opportunities.filter((o) => o.id !== id) })),
+        setState((s) => addDeletionMarkers({ ...s, opportunities: s.opportunities.filter((o) => o.id !== id) }, { opportunities: [id] })),
       markOpportunityPaid: (id, accountId) =>
         setState((s) => {
           const opp = s.opportunities.find((o) => o.id === id);
@@ -1170,10 +1168,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           incomeSources: s.incomeSources.map((src) => (src.id === id ? { ...src, ...patch } : src)),
         })),
       removeIncomeSource: (id) =>
-        setState((s) => ({
-          ...s,
-          incomeSources: s.incomeSources.filter((src) => src.id !== id),
-        })),
+        setState((s) => addDeletionMarkers({ ...s, incomeSources: s.incomeSources.filter((src) => src.id !== id) }, { incomeSources: [id] })),
       addInboxItem: (item) =>
         setState((s) => ({
           ...s,
@@ -1195,7 +1190,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           ),
         })),
       removeInboxItem: (id) =>
-        setState((s) => ({ ...s, inbox: s.inbox.filter((i) => i.id !== id) })),
+        setState((s) => addDeletionMarkers({ ...s, inbox: s.inbox.filter((i) => i.id !== id) }, { inbox: [id] })),
       convertInboxItemToTask: (id, task) =>
         setState((s) => {
           const item = s.inbox.find((entry) => entry.id === id && entry.status === "new");
@@ -1252,7 +1247,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           ),
         })),
       removeDecision: (id) =>
-        setState((s) => ({ ...s, decisions: s.decisions.filter((d) => d.id !== id) })),
+        setState((s) => addDeletionMarkers({ ...s, decisions: s.decisions.filter((d) => d.id !== id) }, { decisions: [id] })),
       addDebt: (debt) =>
         setState((s) => {
           const now = new Date().toISOString();
@@ -1266,7 +1261,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             : debt),
         })),
       removeDebt: (id) =>
-        setState((s) => ({ ...s, debts: (s.debts ?? []).filter((debt) => debt.id !== id) })),
+        setState((s) => addDeletionMarkers({ ...s, debts: (s.debts ?? []).filter((debt) => debt.id !== id) }, { debts: [id] })),
       resetFinancialData: () =>
         setState((s) => ({
           ...defaultState,
