@@ -5,7 +5,7 @@ import { SectionHeader, SectionTitle } from "@/components/finance-cards";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { useFinance } from "@/lib/finance-store";
 import { computeWeekSummary, formatMoney } from "@/lib/finance-utils";
-import { computeExecutionWeekSummary, getDateKey } from "@/lib/execution";
+import { addDaysToDateKey, computeExecutionWeekSummary, getDateKey } from "@/lib/execution";
 import { usePersonalOS } from "@/lib/personal-os-store";
 import type { Decision, DecisionOutcome } from "@/lib/finance-types";
 import { Button } from "@/components/ui/button";
@@ -28,13 +28,12 @@ export const Route = createFileRoute("/reviews")({
   component: Reviews,
 });
 
-function mondayOf(d = new Date()) {
-  const day = d.getDay();
-  const diff = (day + 6) % 7;
-  const m = new Date(d);
-  m.setDate(d.getDate() - diff);
-  m.setHours(0, 0, 0, 0);
-  return m;
+function mondayOf(d = new Date(), timezone = "Africa/Nairobi") {
+  const [year, month, day] = getDateKey(d, timezone).split("-").map(Number);
+  const utcDate = new Date(Date.UTC(year, month - 1, day));
+  const weekday = utcDate.getUTCDay();
+  utcDate.setUTCDate(utcDate.getUTCDate() - ((weekday + 6) % 7));
+  return utcDate;
 }
 
 const outcomeMeta: Record<DecisionOutcome, { label: string; className: string }> = {
@@ -48,9 +47,9 @@ function Reviews() {
   const { data: personalData, loaded: personalLoaded, setData: setPersonalData } = usePersonalOS();
   const [form, setForm] = useState({ wentWell: "", challenged: "", learned: "", focus: "" });
   const currency = state.profile.currency;
-  const thisWeekStart = mondayOf();
-  const thisWeek = computeWeekSummary(state, thisWeekStart);
   const timezone = personalData.calendar.timezone || "Africa/Nairobi";
+  const thisWeekStart = mondayOf(new Date(), timezone);
+  const thisWeek = computeWeekSummary(state, thisWeekStart);
   const executionThisWeek = computeExecutionWeekSummary(personalData, state.goals, getDateKey(thisWeekStart, timezone), timezone);
   const nextWeekStart = new Date(thisWeekStart);
   nextWeekStart.setDate(nextWeekStart.getDate() + 7);
@@ -103,12 +102,11 @@ function Reviews() {
   };
 
   const decisionsForWeek = (weekOf: string) => {
-    const start = new Date(weekOf);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 7);
+    const start = getDateKey(new Date(weekOf), timezone);
+    const end = addDaysToDateKey(start, 7);
     return state.decisions.filter((d) => {
-      const dd = new Date(d.date);
-      return dd >= start && dd < end;
+      const decisionDate = getDateKey(new Date(d.date), timezone);
+      return decisionDate >= start && decisionDate < end;
     });
   };
 
@@ -139,7 +137,7 @@ function Reviews() {
 
         <div className="rounded-2xl bg-surface-elevated p-6 shadow-soft md:p-8">
           <div className="text-xs uppercase tracking-widest text-muted-foreground">
-            Week of {thisWeekStart.toLocaleDateString()}
+            Week of {thisWeekStart.toLocaleDateString(undefined, { timeZone: "UTC" })}
           </div>
 
           <WeekStats summary={thisWeek} currency={currency} />
@@ -238,7 +236,7 @@ function Reviews() {
                 return (
                   <div key={r.id} className="rounded-2xl bg-surface-elevated p-6 shadow-soft">
                     <div className="text-xs uppercase tracking-widest text-muted-foreground">
-                      Week of {new Date(r.weekOf).toLocaleDateString()}
+                      Week of {new Date(r.weekOf).toLocaleDateString(undefined, { timeZone: timezone })}
                     </div>
                     {weekStats ? <WeekStats summary={weekStats} currency={currency} compact /> : <p className="mt-3 text-xs text-muted-foreground">Financial metrics were not captured when this older review was saved.</p>}
                     {weekExecution ? <ExecutionWeekStats summary={weekExecution} compact /> : <p className="mt-3 text-xs text-muted-foreground">Execution metrics were not captured when this older review was saved.</p>}
