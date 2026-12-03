@@ -100,6 +100,7 @@ function normalizeFinanceState(value: unknown): FinanceState {
     allocations: Array.isArray(parsed.allocations) ? parsed.allocations : [],
     debts: Array.isArray(parsed.debts) ? parsed.debts : [],
     netWorthSnapshots: Array.isArray(parsed.netWorthSnapshots) ? parsed.netWorthSnapshots : [],
+    deletedRecords: parsed.deletedRecords && typeof parsed.deletedRecords === "object" ? parsed.deletedRecords : {},
     personalOS: personal
       ? {
           ...personalDefaults,
@@ -468,8 +469,89 @@ function mergeNetWorthSnapshots(local: NetWorthSnapshot[], cloud: NetWorthSnapsh
   return Array.from(byDate.values()).sort((left, right) => left.date.localeCompare(right.date)).slice(-365);
 }
 
-export function mergeStates(local: FinanceState, cloud: FinanceState): FinanceState {
+
+function mergeDeletionLedgers(...ledgers: Array<Record<string, string[]> | undefined>): Record<string, string[]> {
+  const merged: Record<string, Set<string>> = {};
+  for (const ledger of ledgers) {
+    for (const [collection, ids] of Object.entries(ledger ?? {})) {
+      merged[collection] ??= new Set<string>();
+      for (const id of ids ?? []) merged[collection].add(id);
+    }
+  }
+  return Object.fromEntries(Object.entries(merged).map(([key, ids]) => [key, Array.from(ids)]));
+}
+
+function applyDeletionLedger(state: FinanceState): FinanceState {
+  const deleted = state.deletedRecords ?? {};
+  const without = <T extends { id: string }>(collection: string, items: T[]) => {
+    const ids = new Set(deleted[collection] ?? []);
+    return items.filter((item) => !ids.has(item.id));
+  };
+  const personal = state.personalOS ?? createDefaultPersonalOS();
+  const personalOS: PersonalOSData = {
+    ...personal,
+    tasks: without("tasks", personal.tasks ?? []),
+    routines: without("routines", personal.routines ?? []),
+    routineCheckIns: (personal.routineCheckIns ?? []).filter((item) => !(deleted.routineCheckIns ?? []).includes(item.routineId + ":" + item.date)),
+    challenge: {
+      ...personal.challenge,
+      commitments: without("commitments", personal.challenge?.commitments ?? []),
+      checkIns: (personal.challenge?.checkIns ?? []).filter((item) => !(deleted.challengeCheckIns ?? []).includes(item.date)),
+    },
+    growth: {
+      ...personal.growth,
+      goals: without("growth.goals", personal.growth?.goals ?? []),
+      learning: without("growth.learning", personal.growth?.learning ?? []),
+      skills: without("growth.skills", personal.growth?.skills ?? []),
+      projects: without("growth.projects", personal.growth?.projects ?? []),
+      milestones: without("growth.milestones", personal.growth?.milestones ?? []),
+    },
+  };
   return {
+    ...state,
+    accounts: without("accounts", state.accounts),
+    transactions: without("transactions", state.transactions),
+    goals: without("goals", state.goals),
+    reviews: without("reviews", state.reviews),
+    budgets: without("budgets", state.budgets),
+    recurring: without("recurring", state.recurring),
+    opportunities: without("opportunities", state.opportunities),
+    incomeSources: without("incomeSources", state.incomeSources),
+    inbox: without("inbox", state.inbox),
+    decisions: without("decisions", state.decisions),
+    allocations: without("allocations", state.allocations ?? []),
+    debts: without("debts", state.debts ?? []),
+    personalOS,
+  };
+}
+
+function addDeletionMarkers(state: FinanceState, additions: Record<string, string[]>): FinanceState {
+  return { ...state, deletedRecords: mergeDeletionLedgers(state.deletedRecords, additions) };
+}
+
+function findRemovedIds<T extends { id: string }>(before: T[], after: T[]): string[] {
+  const remaining = new Set(after.map((item) => item.id));
+  return before.filter((item) => !remaining.has(item.id)).map((item) => item.id);
+}
+
+function personalOSDeletionMarkers(before: PersonalOSData, after: PersonalOSData): Record<string, string[]> {
+  const markers: Record<string, string[]> = {};
+  const add = (key: string, ids: string[]) => { if (ids.length) markers[key] = ids; };
+  add("tasks", findRemovedIds(before.tasks ?? [], after.tasks ?? []));
+  add("routines", findRemovedIds(before.routines ?? [], after.routines ?? []));
+  const routineKeys = new Set((after.routineCheckIns ?? []).map((item) => item.routineId + ":" + item.date));
+  add("routineCheckIns", (before.routineCheckIns ?? []).filter((item) => !routineKeys.has(item.routineId + ":" + item.date)).map((item) => item.routineId + ":" + item.date));
+  add("commitments", findRemovedIds(before.challenge?.commitments ?? [], after.challenge?.commitments ?? []));
+  const challengeDates = new Set((after.challenge?.checkIns ?? []).map((item) => item.date));
+  add("challengeCheckIns", (before.challenge?.checkIns ?? []).filter((item) => !challengeDates.has(item.date)).map((item) => item.date));
+  for (const key of ["goals", "learning", "skills", "projects", "milestones"] as const) {
+    add("growth." + key, findRemovedIds(before.growth?.[key] ?? [], after.growth?.[key] ?? []));
+  }
+  return markers;
+}
+
+export function mergeStates(local: FinanceState, cloud: FinanceState): FinanceState {
+  const merged: FinanceState = {
     profile: mergeProfile(local.profile, cloud.profile),
     accounts: mergeById(local.accounts, cloud.accounts),
     transactions: mergeById(local.transactions, cloud.transactions),
@@ -488,7 +570,9 @@ export function mergeStates(local: FinanceState, cloud: FinanceState): FinanceSt
       local.personalOS ?? createDefaultPersonalOS(),
       cloud.personalOS ?? createDefaultPersonalOS(),
     ),
+    deletedRecords: mergeDeletionLedgers(local.deletedRecords, cloud.deletedRecords),
   };
+  return applyDeletionLedger(merged);
 }
 
 export function FinanceProvider({ children }: { children: ReactNode }) {
@@ -503,6 +587,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const importedBackupKey = `${STORAGE_KEY}:legacy-imported:${userId ?? "guest"}`;
   const hydrated = !sessionPending && hydratedForKey === storageKey;
   const cloudReady = useRef(false);
+  const cloudRevision = useRef<string | null>(null);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Always-current mirror of state, readable synchronously inside async
   // callbacks without the stale-closure problem a plain effect dependency
@@ -517,7 +603,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     try {
       const raw = localStorage.getItem(storageKey);
       const loaded = raw ? normalizeFinanceState(JSON.parse(raw)) : defaultState;
-      setState(pruneAllocations(processDueRecurring(loaded)));
+      setState(applyDeletionLedger(pruneAllocations(processDueRecurring(loaded))));
     } catch {
       setState(defaultState);
     }
@@ -614,7 +700,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       try {
         const res = await fetch("/api/finance-data");
         if (!res.ok) throw new Error(`GET /api/finance-data failed: ${res.status}`);
-        const body = (await res.json()) as { data: FinanceState | null };
+        const body = (await res.json()) as { data: FinanceState | null; revision: string | null };
+        cloudRevision.current = body.revision;
         if (cancelled) return;
         if (body.data) {
           const cloudData = pruneAllocations(
@@ -632,11 +719,13 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           const seedResponse = await fetch("/api/finance-data", {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(stateRef.current),
+            body: JSON.stringify({ data: stateRef.current, expectedRevision: null }),
           });
           if (!seedResponse.ok) {
             throw new Error(`PUT /api/finance-data failed: ${seedResponse.status}`);
           }
+          const seedBody = (await seedResponse.json()) as { revision: string };
+          cloudRevision.current = seedBody.revision;
         }
         if (!cancelled) {
           cloudReady.current = true;
@@ -657,18 +746,25 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     if (!hydrated || sessionPending || !userId || !cloudReady.current) return;
     setSyncStatus("syncing");
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      try {
-        const res = await fetch("/api/finance-data", {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(state),
-        });
-        if (!res.ok) throw new Error(`PUT /api/finance-data failed: ${res.status}`);
-        setSyncStatus("synced");
-      } catch {
-        setSyncStatus("error");
-      }
+    saveTimer.current = setTimeout(() => {
+      saveQueue.current = saveQueue.current.catch(() => undefined).then(async () => {
+        try {
+          const res = await fetch("/api/finance-data", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ data: stateRef.current, expectedRevision: cloudRevision.current }),
+          });
+          if (!res.ok) {
+            if (res.status === 409) throw new Error("Cloud data changed elsewhere. Reload to reconcile before saving again.");
+            throw new Error(`PUT /api/finance-data failed: ${res.status}`);
+          }
+          const saved = (await res.json()) as { revision: string };
+          cloudRevision.current = saved.revision;
+          setSyncStatus("synced");
+        } catch {
+          setSyncStatus("error");
+        }
+      });
     }, 1200);
     return () => clearTimeout(saveTimer.current);
   }, [state, hydrated, sessionPending, userId]);
@@ -744,13 +840,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       },
       dismissLegacyBackup: () => setLegacyBackupAvailable(false),
       setPersonalOS: (update) =>
-        setState((s) => ({
-          ...s,
-          personalOS:
-            typeof update === "function"
-              ? update(s.personalOS ?? createDefaultPersonalOS())
-              : { ...(s.personalOS ?? createDefaultPersonalOS()), ...update },
-        })),
+        setState((s) => {
+          const current = s.personalOS ?? createDefaultPersonalOS();
+          const next = typeof update === "function" ? update(current) : { ...current, ...update };
+          return { ...addDeletionMarkers(s, personalOSDeletionMarkers(current, next)), personalOS: next };
+        }),
       setGoals: (update) =>
         setState((s) => ({
           ...s,
@@ -813,13 +907,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           accounts: s.accounts.map((a) => (a.id === id ? { ...a, ...patch } : a)),
         })),
       removeAccount: (id) =>
-        setState((s) => ({
-          ...s,
-          accounts: s.accounts.filter((a) => a.id !== id),
-          transactions: s.transactions.filter((t) => t.accountId !== id && t.toAccountId !== id),
-          // Dependent records must never outlive their account.
-          allocations: s.allocations.filter((al) => al.accountId !== id),
-        })),
+        setState((s) => {
+          const transactions = s.transactions.filter((t) => t.accountId === id || t.toAccountId === id).map((t) => t.id);
+          const allocations = s.allocations.filter((al) => al.accountId === id).map((al) => al.id);
+          const next = { ...s, accounts: s.accounts.filter((a) => a.id !== id), transactions: s.transactions.filter((t) => t.accountId !== id && t.toAccountId !== id), allocations: s.allocations.filter((al) => al.accountId !== id) };
+          return addDeletionMarkers(next, { accounts: [id], transactions, allocations });
+        }),
       addTransaction: (t) =>
         setState((s) => {
           const tx = prepareTransaction(s, { ...t, id: uid() });
@@ -872,11 +965,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           const tx = s.transactions.find((t) => t.id === id);
           if (!tx) return s;
           const reversed = reverseTransaction(tx);
-          return {
+          return addDeletionMarkers({
             ...s,
             accounts: applyTxToAccounts(s.accounts, reversed),
             transactions: s.transactions.filter((t) => t.id !== id),
-          };
+          }, { transactions: [id] });
         }),
       addGoal: (g) =>
         setState((s) => {
@@ -932,11 +1025,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           };
         }),
       removeGoal: (id) =>
-        setState((s) => ({
-          ...s,
-          goals: s.goals.filter((g) => g.id !== id),
-          allocations: s.allocations.filter((al) => al.goalId !== id),
-        })),
+        setState((s) => {
+          const allocations = s.allocations.filter((al) => al.goalId === id).map((al) => al.id);
+          return addDeletionMarkers({ ...s, goals: s.goals.filter((g) => g.id !== id), allocations: s.allocations.filter((al) => al.goalId !== id) }, { goals: [id], allocations });
+        }),
       setAllocation: (goalId, accountId, amount) =>
         setState((s) => {
           const existing = s.allocations.find(
@@ -969,7 +1061,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           return { ...s, allocations: [...s.allocations, allocation] };
         }),
       removeAllocation: (id) =>
-        setState((s) => ({ ...s, allocations: s.allocations.filter((a) => a.id !== id) })),
+        setState((s) => addDeletionMarkers({ ...s, allocations: s.allocations.filter((a) => a.id !== id) }, { allocations: [id] })),
       contributeToGoal: (goalId, accountId, amount) =>
         setState((s) => {
           if (!Number.isFinite(amount) || amount <= 0) return s;
@@ -1009,7 +1101,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           budgets: s.budgets.map((b) => (b.id === id ? { ...b, ...patch } : b)),
         })),
       removeBudget: (id) =>
-        setState((s) => ({ ...s, budgets: s.budgets.filter((b) => b.id !== id) })),
+        setState((s) => addDeletionMarkers({ ...s, budgets: s.budgets.filter((b) => b.id !== id) }, { budgets: [id] })),
       addRecurring: (r) =>
         setState((s) => ({
           ...s,
@@ -1021,7 +1113,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           recurring: s.recurring.map((r) => (r.id === id ? { ...r, ...patch } : r)),
         })),
       removeRecurring: (id) =>
-        setState((s) => ({ ...s, recurring: s.recurring.filter((r) => r.id !== id) })),
+        setState((s) => addDeletionMarkers({ ...s, recurring: s.recurring.filter((r) => r.id !== id) }, { recurring: [id] })),
       addOpportunity: (o) =>
         setState((s) => ({
           ...s,
@@ -1036,7 +1128,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           opportunities: s.opportunities.map((o) => (o.id === id ? { ...o, ...patch } : o)),
         })),
       removeOpportunity: (id) =>
-        setState((s) => ({ ...s, opportunities: s.opportunities.filter((o) => o.id !== id) })),
+        setState((s) => addDeletionMarkers({ ...s, opportunities: s.opportunities.filter((o) => o.id !== id) }, { opportunities: [id] })),
       markOpportunityPaid: (id, accountId) =>
         setState((s) => {
           const opp = s.opportunities.find((o) => o.id === id);
@@ -1079,10 +1171,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           incomeSources: s.incomeSources.map((src) => (src.id === id ? { ...src, ...patch } : src)),
         })),
       removeIncomeSource: (id) =>
-        setState((s) => ({
-          ...s,
-          incomeSources: s.incomeSources.filter((src) => src.id !== id),
-        })),
+        setState((s) => addDeletionMarkers({ ...s, incomeSources: s.incomeSources.filter((src) => src.id !== id) }, { incomeSources: [id] })),
       addInboxItem: (item) =>
         setState((s) => ({
           ...s,
@@ -1104,7 +1193,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           ),
         })),
       removeInboxItem: (id) =>
-        setState((s) => ({ ...s, inbox: s.inbox.filter((i) => i.id !== id) })),
+        setState((s) => addDeletionMarkers({ ...s, inbox: s.inbox.filter((i) => i.id !== id) }, { inbox: [id] })),
       convertInboxItemToTask: (id, task) =>
         setState((s) => {
           const item = s.inbox.find((entry) => entry.id === id && entry.status === "new");
@@ -1161,7 +1250,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           ),
         })),
       removeDecision: (id) =>
-        setState((s) => ({ ...s, decisions: s.decisions.filter((d) => d.id !== id) })),
+        setState((s) => addDeletionMarkers({ ...s, decisions: s.decisions.filter((d) => d.id !== id) }, { decisions: [id] })),
       addDebt: (debt) =>
         setState((s) => {
           const now = new Date().toISOString();
@@ -1175,19 +1264,66 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             : debt),
         })),
       removeDebt: (id) =>
-        setState((s) => ({ ...s, debts: (s.debts ?? []).filter((debt) => debt.id !== id) })),
+        setState((s) => addDeletionMarkers({ ...s, debts: (s.debts ?? []).filter((debt) => debt.id !== id) }, { debts: [id] })),
       resetFinancialData: () =>
-        setState((s) => ({
-          ...defaultState,
-          // Financial resets must not erase personal goals or planning/growth records.
-          goals: s.goals.filter((goal) => goal.kind === "personal"),
-          personalOS: s.personalOS ?? createDefaultPersonalOS(),
-          // Keep the display currency so a reset app isn't suddenly foreign.
-          profile: { ...defaultProfile, currency: s.profile.currency },
-        })),
-      reset: () => setState(defaultState),
+        setState((s) => {
+          const retainedGoals = s.goals.filter((goal) => goal.kind === "personal");
+          const removedGoalIds = s.goals.filter((goal) => goal.kind !== "personal").map((goal) => goal.id);
+          const removed = {
+            accounts: s.accounts.map((item) => item.id),
+            transactions: s.transactions.map((item) => item.id),
+            goals: removedGoalIds,
+            reviews: s.reviews.map((item) => item.id),
+            budgets: s.budgets.map((item) => item.id),
+            recurring: s.recurring.map((item) => item.id),
+            opportunities: s.opportunities.map((item) => item.id),
+            incomeSources: s.incomeSources.map((item) => item.id),
+            inbox: s.inbox.map((item) => item.id),
+            decisions: s.decisions.map((item) => item.id),
+            allocations: s.allocations.map((item) => item.id),
+            debts: (s.debts ?? []).map((item) => item.id),
+          };
+          return addDeletionMarkers({
+            ...defaultState,
+            deletedRecords: s.deletedRecords,
+            goals: retainedGoals,
+            personalOS: s.personalOS ?? createDefaultPersonalOS(),
+            profile: { ...defaultProfile, currency: s.profile.currency },
+          }, removed);
+        }),
+      reset: () =>
+        setState((s) => {
+          const removed = {
+            accounts: s.accounts.map((item) => item.id),
+            transactions: s.transactions.map((item) => item.id),
+            goals: s.goals.map((item) => item.id),
+            reviews: s.reviews.map((item) => item.id),
+            budgets: s.budgets.map((item) => item.id),
+            recurring: s.recurring.map((item) => item.id),
+            opportunities: s.opportunities.map((item) => item.id),
+            incomeSources: s.incomeSources.map((item) => item.id),
+            inbox: s.inbox.map((item) => item.id),
+            decisions: s.decisions.map((item) => item.id),
+            allocations: s.allocations.map((item) => item.id),
+            debts: (s.debts ?? []).map((item) => item.id),
+            tasks: (s.personalOS?.tasks ?? []).map((item) => item.id),
+            routines: (s.personalOS?.routines ?? []).map((item) => item.id),
+            routineCheckIns: (s.personalOS?.routineCheckIns ?? []).map((item) => item.routineId + ":" + item.date),
+            commitments: (s.personalOS?.challenge.commitments ?? []).map((item) => item.id),
+            challengeCheckIns: (s.personalOS?.challenge.checkIns ?? []).map((item) => item.date),
+            "growth.goals": (s.personalOS?.growth.goals ?? []).map((item) => item.id),
+            "growth.learning": (s.personalOS?.growth.learning ?? []).map((item) => item.id),
+            "growth.skills": (s.personalOS?.growth.skills ?? []).map((item) => item.id),
+            "growth.projects": (s.personalOS?.growth.projects ?? []).map((item) => item.id),
+            "growth.milestones": (s.personalOS?.growth.milestones ?? []).map((item) => item.id),
+          };
+          return addDeletionMarkers({ ...defaultState, deletedRecords: s.deletedRecords }, removed);
+        }),
       replaceState: (next) =>
-        setState(pruneAllocations(processDueRecurring({ ...defaultState, ...next }))),
+        setState((current) => applyDeletionLedger({
+          ...pruneAllocations(processDueRecurring({ ...defaultState, ...next })),
+          deletedRecords: mergeDeletionLedgers(current.deletedRecords, next.deletedRecords),
+        })),
       syncStatus,
     }),
     [state, syncStatus, hydrated, legacyBackupAvailable, storageKey, importedBackupKey],

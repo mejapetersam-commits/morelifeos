@@ -317,4 +317,6 @@ export interface FinanceState {
   debts?: Debt[];
   /** Daily account-level net-worth snapshots, updated when financial data changes. */
   netWorthSnapshots?: NetWorthSnapshot[];
+  /** Durable deletion markers prevent stale devices from resurrecting removed records. */
+  deletedRecords?: Record<string, string[]>;
 }
