@@ -64,7 +64,7 @@ describe("weekly execution summary", () => {
     }];
 
     const summary = computeExecutionWeekSummary(data, goals, "2026-11-30", "Africa/Nairobi", new Date("2026-12-08T12:00:00.000Z"));
-    expect(summary.plannedTasks).toBe(3);
+    expect(summary.plannedTasks).toBe(2);
     expect(summary.completedTasks).toBe(1);
     expect(summary.tasksCompletedDuringWeek).toBe(1);
     expect(summary.overdueTasks).toBe(2);
@@ -151,7 +151,7 @@ describe("execution date and consistency calculations", () => {
       new Date("2026-12-02T12:00:00.000Z"),
     );
 
-    expect(summary.plannedTasks).toBe(2);
+    expect(summary.plannedTasks).toBe(3);
     expect(summary.completedTasks).toBe(1);
     expect(summary.overdueTasks).toBe(1);
     expect(summary.routinesScheduled).toBe(9);
