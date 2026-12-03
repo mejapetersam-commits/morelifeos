@@ -50,9 +50,10 @@ function Reviews() {
   const timezone = personalData.calendar.timezone || "Africa/Nairobi";
   const thisWeekStart = mondayOf(new Date(), timezone);
   const thisWeek = computeWeekSummary(state, thisWeekStart, timezone);
-  const executionThisWeek = computeExecutionWeekSummary(personalData, state.goals, getDateKey(thisWeekStart, timezone), timezone);
+  const thisWeekStartKey = thisWeekStart.toISOString().slice(0, 10);
+  const executionThisWeek = computeExecutionWeekSummary(personalData, state.goals, thisWeekStartKey, timezone);
   const nextWeekStart = new Date(thisWeekStart.getTime() + 7 * 86_400_000);
-  const nextWeekDateKey = getDateKey(nextWeekStart, timezone);
+  const nextWeekDateKey = nextWeekStart.toISOString().slice(0, 10);
 
   const dueDecisions = state.decisions.filter(
     (d) => !d.outcome && new Date(d.followUpDate) <= new Date(),
@@ -91,8 +92,8 @@ function Reviews() {
       weekOf: thisWeekStart.toISOString(),
       ...form,
       financeSnapshot: {
-        weekStart: getDateKey(thisWeekStart, timezone),
-        weekEnd: getDateKey(weekEndDate, timezone),
+        weekStart: thisWeekStartKey,
+        weekEnd: weekEndDate.toISOString().slice(0, 10),
         ...thisWeek,
       },
       executionSnapshot: executionThisWeek,
@@ -101,7 +102,7 @@ function Reviews() {
   };
 
   const decisionsForWeek = (weekOf: string) => {
-    const start = getDateKey(new Date(weekOf), timezone);
+    const start = weekOf.slice(0, 10);
     const end = addDaysToDateKey(start, 7);
     return state.decisions.filter((d) => {
       const decisionDate = getDateKey(new Date(d.date), timezone);
@@ -235,7 +236,7 @@ function Reviews() {
                 return (
                   <div key={r.id} className="rounded-2xl bg-surface-elevated p-6 shadow-soft">
                     <div className="text-xs uppercase tracking-widest text-muted-foreground">
-                      Week of {new Date(r.weekOf).toLocaleDateString(undefined, { timeZone: timezone })}
+                      Week of {new Date(`${r.weekOf.slice(0, 10)}T00:00:00.000Z`).toLocaleDateString(undefined, { timeZone: "UTC" })}
                     </div>
                     {weekStats ? <WeekStats summary={weekStats} currency={currency} compact /> : <p className="mt-3 text-xs text-muted-foreground">Financial metrics were not captured when this older review was saved.</p>}
                     {weekExecution ? <ExecutionWeekStats summary={weekExecution} compact /> : <p className="mt-3 text-xs text-muted-foreground">Execution metrics were not captured when this older review was saved.</p>}
