@@ -190,7 +190,7 @@ export function computeExecutionWeekSummary(
   const completedDuringWeek = data.tasks.filter((task) => task.completedAt &&
     isDateKeyInRange(getDateKey(new Date(task.completedAt), timeZone), start, effectiveEnd)).length;
   const legacyCompletedDuringWeek = planned.filter((task) => (task.done || task.status === "completed") && !task.completedAt).length;
-  const overdueTasks = data.tasks.filter((task) => task.status !== "cancelled" && !task.done && task.status !== "completed" && task.dueDate && dateNumber(task.dueDate) < effectiveEnd).length;
+  const overdueTasks = data.tasks.filter((task) => task.status !== "cancelled" && !task.done && task.status !== "completed" && task.dueDate && dateNumber(task.dueDate) < Math.min(todayNumber, end - 1)).length;
 
   const activeRoutines = data.routines.filter((routine) => routine.active !== false);
   const routinesScheduled = activeRoutines.reduce((sum, routine) => {
