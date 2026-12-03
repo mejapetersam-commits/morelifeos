@@ -100,6 +100,7 @@ function normalizeFinanceState(value: unknown): FinanceState {
     allocations: Array.isArray(parsed.allocations) ? parsed.allocations : [],
     debts: Array.isArray(parsed.debts) ? parsed.debts : [],
     netWorthSnapshots: Array.isArray(parsed.netWorthSnapshots) ? parsed.netWorthSnapshots : [],
+    deletedRecords: parsed.deletedRecords && typeof parsed.deletedRecords === "object" ? parsed.deletedRecords : {},
     personalOS: personal
       ? {
           ...personalDefaults,
@@ -550,7 +551,7 @@ function personalOSDeletionMarkers(before: PersonalOSData, after: PersonalOSData
 }
 
 export function mergeStates(local: FinanceState, cloud: FinanceState): FinanceState {
-  return {
+  const merged: FinanceState = {
     profile: mergeProfile(local.profile, cloud.profile),
     accounts: mergeById(local.accounts, cloud.accounts),
     transactions: mergeById(local.transactions, cloud.transactions),
@@ -569,7 +570,9 @@ export function mergeStates(local: FinanceState, cloud: FinanceState): FinanceSt
       local.personalOS ?? createDefaultPersonalOS(),
       cloud.personalOS ?? createDefaultPersonalOS(),
     ),
+    deletedRecords: mergeDeletionLedgers(local.deletedRecords, cloud.deletedRecords),
   };
+  return applyDeletionLedger(merged);
 }
 
 export function FinanceProvider({ children }: { children: ReactNode }) {
@@ -834,13 +837,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       },
       dismissLegacyBackup: () => setLegacyBackupAvailable(false),
       setPersonalOS: (update) =>
-        setState((s) => ({
-          ...s,
-          personalOS:
-            typeof update === "function"
-              ? update(s.personalOS ?? createDefaultPersonalOS())
-              : { ...(s.personalOS ?? createDefaultPersonalOS()), ...update },
-        })),
+        setState((s) => {
+          const current = s.personalOS ?? createDefaultPersonalOS();
+          const next = typeof update === "function" ? update(current) : { ...current, ...update };
+          return { ...addDeletionMarkers(s, personalOSDeletionMarkers(current, next)), personalOS: next };
+        }),
       setGoals: (update) =>
         setState((s) => ({
           ...s,
