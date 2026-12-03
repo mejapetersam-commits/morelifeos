@@ -99,7 +99,7 @@ export function createDefaultPersonalOS(): PersonalOSData {
     calendar: {
       embedUrl: "",
       label: "My Google Calendar",
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Nairobi",
+      timezone: "Africa/Nairobi",
     },
     growth: { goals: [], learning: [], skills: [], projects: [], milestones: [] },
     ai: { provider: "openai" },
