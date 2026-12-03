@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type {} from "@tanstack/react-start";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { financeData } from "@/lib/db/schema";
@@ -26,7 +26,7 @@ export const Route = createFileRoute("/api/finance-data")({
 
         // No row yet just means this user hasn't saved anything to the
         // cloud — the client falls back to its default/local state.
-        return Response.json({ data: rows[0]?.data ?? null });
+        return Response.json({ data: rows[0]?.data ?? null, revision: rows[0]?.updatedAt?.toISOString() ?? null });
       },
 
       PUT: async ({ request }) => {
@@ -40,15 +40,38 @@ export const Route = createFileRoute("/api/finance-data")({
           return new Response("Invalid JSON body", { status: 400 });
         }
 
-        await db()
-          .insert(financeData)
-          .values({ userId: user.id, data: body, updatedAt: new Date() })
-          .onConflictDoUpdate({
-            target: financeData.userId,
-            set: { data: body, updatedAt: new Date() },
-          });
+        if (!body || typeof body !== "object" || !("data" in body) || !("expectedRevision" in body)) {
+          return new Response("Expected data and expectedRevision", { status: 400 });
+        }
 
-        return Response.json({ ok: true });
+        const payload = body as { data: unknown; expectedRevision: string | null };
+        if (payload.expectedRevision !== null && (
+          typeof payload.expectedRevision !== "string" ||
+          Number.isNaN(Date.parse(payload.expectedRevision))
+        )) {
+          return new Response("Invalid expectedRevision", { status: 400 });
+        }
+
+        const now = new Date();
+        if (payload.expectedRevision === null) {
+          const inserted = await db()
+            .insert(financeData)
+            .values({ userId: user.id, data: payload.data, updatedAt: now })
+            .onConflictDoNothing({ target: financeData.userId })
+            .returning({ updatedAt: financeData.updatedAt });
+
+          if (!inserted.length) return Response.json({ error: "Revision conflict" }, { status: 409 });
+          return Response.json({ ok: true, revision: inserted[0].updatedAt.toISOString() });
+        }
+
+        const updated = await db()
+          .update(financeData)
+          .set({ data: payload.data, updatedAt: now })
+          .where(and(eq(financeData.userId, user.id), eq(financeData.updatedAt, new Date(payload.expectedRevision))))
+          .returning({ updatedAt: financeData.updatedAt });
+
+        if (!updated.length) return Response.json({ error: "Revision conflict" }, { status: 409 });
+        return Response.json({ ok: true, revision: updated[0].updatedAt.toISOString() });
       },
     },
   },
