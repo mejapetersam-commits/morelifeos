@@ -828,6 +828,7 @@ export function computeSourceAnalytics(state: FinanceState, now = new Date()): S
     pctContributionThisMonth: totalThisMonth > 0 ? (item.thisMonth / totalThisMonth) * 100 : 0,
     isBestPerforming: item.source.id === bestId && bestVal > 0,
     isMostConsistent: item.source.id === mostConsistentId,
+    missingFxCurrencies: item.missingFxCurrencies,
   }));
 }
 
