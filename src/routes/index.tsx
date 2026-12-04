@@ -82,7 +82,7 @@ function Home() {
               {now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: timezone })}
             </div>
             <h1 className="mt-2 font-display text-[32px] font-bold tracking-[-0.045em] md:text-[42px]">
-              {greeting(now, firstName)}<span className="text-sage">.</span>
+              {greeting(now, firstName, timezone)}<span className="text-sage">.</span>
             </h1>
             <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-muted-foreground">A clearer view of what matters today and where your time is going.</p>
           </div>
