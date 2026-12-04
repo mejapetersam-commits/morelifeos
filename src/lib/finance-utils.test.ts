@@ -12,6 +12,7 @@ import {
   calculateDebtPayoffPlan,
   computeEmergencyFundCoverage,
   computeCashFlowForecast,
+  formatSystemDate,
 } from "./finance-utils";
 import type { FinanceState, Transaction, Account } from "./finance-types";
 import { createDefaultPersonalOS } from "./personal-os-types";
@@ -817,5 +818,19 @@ describe("computeInvestmentSummary", () => {
   it("returns a zero weighted average return when there are no investment accounts", () => {
     const state = makeState({ accounts: [makeAccount({ type: "bank", balance: 5_000 })] });
     expect(computeInvestmentSummary(state).weightedAvgReturn).toBe(0);
+  });
+});
+
+
+describe("formatSystemDate", () => {
+  it("keeps date-only values on the saved calendar day in any system time zone", () => {
+    expect(formatSystemDate("2026-12-04", "America/Los_Angeles", { year: "numeric", month: "2-digit", day: "2-digit" })).toBe("12/04/2026");
+    expect(formatSystemDate("2026-12-04T00:00:00.000Z", "Asia/Tokyo", { year: "numeric", month: "2-digit", day: "2-digit" })).toBe("12/04/2026");
+  });
+
+  it("converts timestamps using the selected system time zone", () => {
+    const instant = "2026-12-04T00:30:00.000Z";
+    expect(formatSystemDate(instant, "Africa/Nairobi", { year: "numeric", month: "2-digit", day: "2-digit" })).toBe("12/04/2026");
+    expect(formatSystemDate(instant, "America/Los_Angeles", { year: "numeric", month: "2-digit", day: "2-digit" })).toBe("12/03/2026");
   });
 });
