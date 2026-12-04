@@ -8,6 +8,7 @@ import {
   computeWeekSummary,
   monthlySeries,
   computePipelineMetrics,
+  computeSourceAnalytics,
   computeInvestmentSummary,
   calculateDebtPayoffPlan,
   computeEmergencyFundCoverage,
@@ -845,5 +846,29 @@ describe("formatSystemDate", () => {
     const instant = "2026-12-04T00:30:00.000Z";
     expect(formatSystemDate(instant, "Africa/Nairobi", { year: "numeric", month: "2-digit", day: "2-digit" })).toBe("12/04/2026");
     expect(formatSystemDate(instant, "America/Los_Angeles", { year: "numeric", month: "2-digit", day: "2-digit" })).toBe("12/03/2026");
+  });
+});
+
+
+describe("computeSourceAnalytics timezone boundaries", () => {
+  it("uses the configured timezone for current month, previous month, and YTD", () => {
+    const personalOS = createDefaultPersonalOS();
+    personalOS.calendar.timezone = "America/Los_Angeles";
+    const state = makeState({
+      personalOS,
+      incomeSources: [{ id: "voice", name: "Voiceover", category: "Business", status: "active", createdAt: "" }],
+      accounts: [makeAccount({ id: "kes" })],
+      transactions: [
+        makeTx({ id: "oct", type: "income", accountId: "kes", amount: 300, sourceId: "voice", date: "2026-11-01T06:30:00.000Z" }),
+        makeTx({ id: "nov", type: "income", accountId: "kes", amount: 500, sourceId: "voice", date: "2026-12-01T00:30:00.000Z" }),
+      ],
+    });
+
+    // December 1 UTC is still November 30 in Los Angeles.
+    const [analytics] = computeSourceAnalytics(state, new Date("2026-12-01T00:30:00.000Z"));
+    expect(analytics.thisMonth).toBe(500);
+    expect(analytics.lastMonth).toBe(300);
+    expect(analytics.ytd).toBe(800);
+    expect(analytics.allTime).toBe(800);
   });
 });
