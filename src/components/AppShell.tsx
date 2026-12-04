@@ -174,8 +174,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <main className="pb-28 md:pb-10 md:pl-[248px]">
-        <div className="mx-auto max-w-[1440px] px-4 pb-8 pt-5 sm:px-6 md:px-9 md:pt-9 xl:px-12">
+      <main className="pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-10 md:pl-[248px]">
+        <div className="mx-auto max-w-[1440px] px-4 pb-8 pt-[calc(1.25rem+env(safe-area-inset-top))] sm:px-6 md:px-9 md:pt-9 xl:px-12">
           <div className="mb-6 flex items-center justify-between md:hidden">
             <Link to="/" className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary font-display font-bold text-white">M</span>
@@ -245,7 +245,7 @@ function QuickCaptureButton() {
       <button
         onClick={() => setOpen(true)}
         aria-label="Quick capture"
-        className="fixed bottom-[94px] right-4 z-40 flex h-12 w-12 items-center justify-center rounded-2xl bg-sage text-white shadow-lift transition-all hover:-translate-y-0.5 hover:brightness-105 md:bottom-7 md:right-7 md:h-12 md:w-12"
+        className="fixed bottom-[calc(94px+env(safe-area-inset-bottom))] right-4 z-40 flex h-12 w-12 items-center justify-center rounded-2xl bg-sage text-white shadow-lift transition-all hover:-translate-y-0.5 hover:brightness-105 md:bottom-7 md:right-7 md:h-12 md:w-12"
       >
         <Plus className="h-5 w-5" />
       </button>
