@@ -1158,22 +1158,34 @@ export function computeSafeToSpend(
       return sum + occurrences * converted;
     }, 0);
 
+  // Only allocations backed by liquid accounts reduce the cash reserve. Cap
+  // each account's allocations at its current balance so a stale over-allocation
+  // cannot make safe-to-spend look artificially high.
+  const allocatableByAccount = new Map(
+    state.accounts
+      .filter((account) => account.type !== "investment")
+      .map((account) => [account.id, Math.max(0, account.balance)] as const),
+  );
+  const allocatedByGoal = new Map<string, number>();
+  for (const allocation of state.allocations ?? []) {
+    const account = state.accounts.find((item) => item.id === allocation.accountId);
+    if (!account || account.type === "investment") continue;
+    const available = allocatableByAccount.get(account.id) ?? 0;
+    const amount = Math.min(Math.max(0, allocation.amount), available);
+    if (amount <= 0) continue;
+    const converted = convertToBase(amount, account.currency, state.profile);
+    if (converted === null) {
+      missingFx.add(account.currency);
+      continue;
+    }
+    allocatableByAccount.set(account.id, available - amount);
+    allocatedByGoal.set(allocation.goalId, (allocatedByGoal.get(allocation.goalId) ?? 0) + converted);
+  }
+
   const goalReserve = state.goals.filter(isFinancialGoal).reduce((sum, goal) => {
     const remaining = Math.max(0, goal.target - goal.saved);
     if (remaining <= 0) return sum;
-
-    let allocated = 0;
-    for (const allocation of (state.allocations ?? []).filter((item) => item.goalId === goal.id)) {
-      const account = state.accounts.find((item) => item.id === allocation.accountId);
-      if (!account) continue;
-      const converted = convertToBase(allocation.amount, account.currency, state.profile);
-      if (converted === null) {
-        missingFx.add(account.currency);
-        continue;
-      }
-      allocated += converted;
-    }
-
+    const allocated = allocatedByGoal.get(goal.id) ?? 0;
     const unallocatedRemaining = Math.max(0, remaining - allocated);
     const months = monthsUntil(goal.deadline, now);
     if (months === null) return sum;
