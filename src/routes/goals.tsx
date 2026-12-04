@@ -4,7 +4,8 @@ import { AppShell } from "@/components/AppShell";
 import { SectionHeader } from "@/components/finance-cards";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { useFinance } from "@/lib/finance-store";
-import { convertToBase, formatMoney } from "@/lib/finance-utils";
+import { usePersonalOS } from "@/lib/personal-os-store";
+import { convertToBase, formatMoney, formatSystemDate } from "@/lib/finance-utils";
 import { accountAllocationView, goalFunding, validateAllocation } from "@/lib/allocations";
 import { isFinancialGoal } from "@/lib/finance-types";
 import type { Account, Allocation, Goal, Profile } from "@/lib/finance-types";
@@ -49,6 +50,8 @@ function monthsBetween(a: Date, b: Date) {
 
 function Goals() {
   const { state, addGoal, updateGoal, removeGoal, contributeToGoal, setAllocation } = useFinance();
+  const { data: personalData } = usePersonalOS();
+  const timezone = personalData.calendar.timezone || "Africa/Nairobi";
   const currency = state.profile.currency;
   const financialGoals = state.goals.filter(isFinancialGoal);
 
@@ -81,7 +84,7 @@ function Goals() {
                     <div>
                       <div className="font-display text-lg font-semibold">{g.name}</div>
                       <div className="text-xs text-muted-foreground">
-                        Deadline {new Date(g.deadline).toLocaleDateString()}
+                        Deadline {formatSystemDate(g.deadline, timezone)}
                       </div>
                     </div>
                     <div className="flex gap-1">
