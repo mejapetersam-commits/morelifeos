@@ -249,6 +249,8 @@ function InboxRow({
   onConvertTask,
   onConvertGoal,
   onConvertExpense,
+  onConvertTransaction,
+  onConvertOpportunity,
 }: {
   item: InboxItem;
   archived?: boolean;
