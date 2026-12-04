@@ -753,6 +753,7 @@ export interface SourceAnalytics {
   pctContributionThisMonth: number;
   isBestPerforming: boolean;
   isMostConsistent: boolean;
+  missingFxCurrencies: string[];
 }
 
 export function computeSourceAnalytics(state: FinanceState, now = new Date()): SourceAnalytics[] {
@@ -765,12 +766,19 @@ export function computeSourceAnalytics(state: FinanceState, now = new Date()): S
   const monthWindows = Array.from({ length: 6 }, (_, index) => monthKeyAtOffset(currentMonthKey, index - 5));
 
   const base = state.incomeSources.map((source) => {
-    const allTime = state.transactions
-      .filter((transaction) =>
-        transaction.type === "income" &&
-        transaction.sourceId === source.id &&
-        !transaction.isOpeningBalance,
-      )
+    const sourceTransactions = state.transactions.filter((transaction) =>
+      transaction.type === "income" &&
+      transaction.sourceId === source.id &&
+      !transaction.isOpeningBalance,
+    );
+    const missingFx = new Set<string>();
+    for (const transaction of sourceTransactions) {
+      if (transactionToBase(state, transaction) === null) {
+        const account = state.accounts.find((item) => item.id === transaction.accountId);
+        if (account) missingFx.add(account.currency);
+      }
+    }
+    const allTime = sourceTransactions
       .reduce((sum, transaction) => sum + (transactionToBase(state, transaction) ?? 0), 0);
     const thisMonth = sumInMonth(state, source.id, currentMonthKey, timeZone);
     const lastMonth = sumInMonth(state, source.id, lastMonthKey, timeZone);
@@ -783,7 +791,7 @@ export function computeSourceAnalytics(state: FinanceState, now = new Date()): S
       .reduce((sum, transaction) => sum + (transactionToBase(state, transaction) ?? 0), 0);
     const momGrowthPct = lastMonth > 0 ? ((thisMonth - lastMonth) / lastMonth) * 100 : null;
     const monthlyAmounts = monthWindows.map((monthKey) => sumInMonth(state, source.id, monthKey, timeZone));
-    return { source, allTime, thisMonth, lastMonth, momGrowthPct, ytd, monthlyAmounts };
+    return { source, allTime, thisMonth, lastMonth, momGrowthPct, ytd, monthlyAmounts, missingFxCurrencies: Array.from(missingFx).sort() };
   });
 
   const totalThisMonth = base.reduce((sum, item) => sum + item.thisMonth, 0);
@@ -1271,21 +1279,25 @@ export function computeCashFlowForecast(state: FinanceState, horizon = 3, now = 
     let income = 0;
     let expenses = 0;
     let hasData = false;
+    let hasMissingFx = false;
     for (const transaction of state.transactions) {
       if (transaction.isOpeningBalance) continue;
       if (getDateKey(new Date(transaction.date), timeZone).slice(0, 7) !== monthKey) continue;
       if (transaction.type !== "income" && transaction.type !== "expense") continue;
-      hasData = true;
       const amount = transactionToBase(state, transaction);
       if (amount === null) {
+        hasMissingFx = true;
         const account = state.accounts.find((item) => item.id === transaction.accountId);
         if (account) missingFx.add(account.currency);
         continue;
       }
+      hasData = true;
       if (transaction.type === "income") income += amount;
       else expenses += amount;
     }
-    return { income, expenses, hasData };
+    // A month with an unconvertible transaction is incomplete; don't use a
+    // partial month to set the forecast baseline.
+    return { income, expenses, hasData: hasData && !hasMissingFx };
   });
   const activeHistory = history.filter((month) => month.hasData);
   const historyMonths = activeHistory.length;
