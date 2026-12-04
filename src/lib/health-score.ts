@@ -149,12 +149,10 @@ export function computeHealthScore(
   }
 
   // ── Investing habit: share of net worth actually invested ────────────
-  const convertedAssets = state.accounts
-    .map((account) => ({
-      account,
-      value: convertToBase(Math.max(0, account.balance), account.currency, state.profile),
-    }))
-    .filter((item): item is { account: typeof state.accounts[number]; value: number } => item.value !== null);
+  const convertedAssets = state.accounts.flatMap((account) => {
+    const value = convertToBase(Math.max(0, account.balance), account.currency, state.profile);
+    return value === null ? [] : [{ account, value }];
+  });
   const invested = convertedAssets
     .filter((item) => item.account.type === "investment")
     .reduce((sum, item) => sum + item.value, 0);
