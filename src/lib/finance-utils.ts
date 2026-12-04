@@ -1370,7 +1370,7 @@ export function formatSystemDate(
   options: Intl.DateTimeFormatOptions = { year: "numeric", month: "short", day: "numeric" },
 ): string {
   const raw = typeof value === "string" ? value : "";
-  const dateOnly = /^(\\d{4}-\\d{2}-\\d{2})(?:T00:00:00(?:\\.000)?Z)?$/.exec(raw);
+  const dateOnly = /^(\d{4}-\d{2}-\d{2})(?:T00:00:00(?:\.000)?Z)?$/.exec(raw);
   const date = dateOnly ? new Date(`${dateOnly[1]}T12:00:00.000Z`) : value instanceof Date ? value : new Date(value);
   const effectiveTimeZone = dateOnly ? "UTC" : (timeZone || "Africa/Nairobi");
   return new Intl.DateTimeFormat(undefined, { ...options, timeZone: effectiveTimeZone }).format(date);
