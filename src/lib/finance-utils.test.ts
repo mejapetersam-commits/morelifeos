@@ -416,7 +416,7 @@ describe("computeSafeToSpend", () => {
         category: "Housing",
         accountId: "usd",
         frequency: "monthly",
-        anchor: 1,
+        anchor: new Date(daysFromNow(5)).getDate(),
         nextDate: daysFromNow(5),
         active: true,
         createdAt: "",
@@ -448,7 +448,7 @@ describe("computeSafeToSpend", () => {
           category: "Housing",
           accountId: "a1",
           frequency: "monthly",
-          anchor: 1,
+          anchor: new Date(daysFromNow(10)).getDate(),
           nextDate: daysFromNow(10), // inside a 30-day window
           active: true,
           createdAt: new Date().toISOString(),
@@ -460,7 +460,7 @@ describe("computeSafeToSpend", () => {
           category: "Lifestyle",
           accountId: "a1",
           frequency: "monthly",
-          anchor: 1,
+          anchor: new Date(daysFromNow(45)).getDate(),
           nextDate: daysFromNow(45), // outside a 30-day window
           active: true,
           createdAt: new Date().toISOString(),
@@ -472,6 +472,84 @@ describe("computeSafeToSpend", () => {
     expect(result.upcomingBills).toBe(5_000); // only r1
     expect(result.goalReserve).toBe(10_000); // (60000-30000)/3 months
     expect(result.safeToSpend).toBe(50_000 - 5_000 - 10_000);
+  });
+
+
+  it("counts every weekly bill occurrence inside the window", () => {
+    const state = makeState({
+      recurring: [{
+        id: "weekly",
+        type: "expense",
+        amount: 2_000,
+        category: "Transport",
+        accountId: "a1",
+        frequency: "weekly",
+        anchor: new Date().getDay(),
+        nextDate: daysFromNow(5),
+        active: true,
+        createdAt: "",
+      }],
+    });
+    expect(computeSafeToSpend(state, 20_000, 30).upcomingBills).toBe(8_000);
+  });
+
+  it("does not reserve goal money already allocated from an account", () => {
+    const in3Months = new Date();
+    in3Months.setMonth(in3Months.getMonth() + 3);
+    const state = makeState({
+      accounts: [makeAccount({ id: "savings", balance: 20_000 })],
+      goals: [{
+        id: "g1",
+        name: "Emergency fund",
+        target: 60_000,
+        saved: 30_000,
+        deadline: in3Months.toISOString(),
+        createdAt: "",
+      }],
+      allocations: [{
+        id: "allocation",
+        goalId: "g1",
+        accountId: "savings",
+        amount: 10_000,
+        createdAt: "",
+        updatedAt: "",
+      }],
+    });
+    expect(computeSafeToSpend(state, 20_000, 30).goalReserve).toBeCloseTo(6_666.6667, 3);
+  });
+
+
+  it("does not treat investment-account allocations as liquid goal reserves", () => {
+    const in3Months = new Date();
+    in3Months.setMonth(in3Months.getMonth() + 3);
+    const state = makeState({
+      accounts: [makeAccount({ id: "mmf", type: "investment", balance: 20_000 })],
+      goals: [{
+        id: "g1",
+        name: "Emergency fund",
+        target: 60_000,
+        saved: 30_000,
+        deadline: in3Months.toISOString(),
+        createdAt: "",
+      }],
+      allocations: [{
+        id: "allocation",
+        goalId: "g1",
+        accountId: "mmf",
+        amount: 10_000,
+        createdAt: "",
+        updatedAt: "",
+      }],
+    });
+    expect(computeSafeToSpend(state, 20_000, 30).goalReserve).toBe(10_000);
+  });
+
+
+  it("flags missing FX on liquid accounts used by the safe-to-spend balance", () => {
+    const state = makeState({
+      accounts: [makeAccount({ id: "usd-cash", currency: "USD", balance: 100 })],
+    });
+    expect(computeSafeToSpend(state, 0, 30).missingFxCurrencies).toEqual(["USD"]);
   });
 
   it("ignores inactive recurring rules", () => {
