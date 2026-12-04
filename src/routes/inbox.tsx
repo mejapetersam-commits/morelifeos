@@ -200,10 +200,11 @@ function ConvertOpportunityDialog({ item, onConvert }: {
   );
 }
 
-function ConvertExpenseDialog({ item, accounts, currency, onConvert }: {
+function ConvertExpenseDialog({ item, accounts, currency, transactionType, onConvert }: {
   item: InboxItem;
   accounts: Account[];
   currency: string;
+  transactionType: "expense" | "investment";
   onConvert: (transaction: Omit<Transaction, "id">) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -259,7 +260,9 @@ function InboxRow({
   goals: Goal[];
   onConvertTask?: (task: Omit<PlanTask, "id">) => void;
   onConvertGoal?: (goal: Omit<Goal, "id" | "createdAt">) => void;
-  onConvertExpense?: (transaction: Omit<Transaction, "id">) => void;\n  onConvertTransaction?: (transaction: Omit<Transaction, "id">) => void;\n  onConvertOpportunity?: (opportunity: Omit<IncomeOpportunity, "id" | "createdAt">) => void;
+  onConvertExpense?: (transaction: Omit<Transaction, "id">) => void;
+  onConvertTransaction?: (transaction: Omit<Transaction, "id">) => void;
+  onConvertOpportunity?: (opportunity: Omit<IncomeOpportunity, "id" | "createdAt">) => void;
 }) {
   const meta = inboxTypeMeta[item.type];
   const Icon = meta.icon;
@@ -327,9 +330,11 @@ function InboxRow({
               <ArrowRight className="h-3 w-3" />
             </Link>
           )}
-          {item.type === "expense" && onConvertExpense && <ConvertExpenseDialog item={item} accounts={accounts} currency={currency} onConvert={onConvertExpense} />}
-          {item.type !== "expense" && onConvertTask && <ConvertTaskDialog item={item} goals={goals} onConvert={onConvertTask} />}
-          {(item.type === "goal" || item.type === "idea") && onConvertGoal && <ConvertGoalDialog item={item} currency={currency} onConvert={onConvertGoal} />}
+          {item.type === "expense" && onConvertExpense && <ConvertExpenseDialog item={item} accounts={accounts} currency={currency} transactionType="expense" onConvert={onConvertExpense} />}
+          {item.type === "investment" && onConvertTransaction && <ConvertExpenseDialog item={item} accounts={accounts} currency={currency} transactionType="investment" onConvert={onConvertTransaction} />}
+          {item.type === "idea" && onConvertOpportunity && <ConvertOpportunityDialog item={item} onConvert={onConvertOpportunity} />}
+          {(item.type === "task" || item.type === "reminder" || item.type === "note") && onConvertTask && <ConvertTaskDialog item={item} goals={goals} onConvert={onConvertTask} />}
+          {item.type === "goal" && onConvertGoal && <ConvertGoalDialog item={item} currency={currency} onConvert={onConvertGoal} />}
         </div>
       )}
     </div>
