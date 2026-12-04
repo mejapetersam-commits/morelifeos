@@ -1129,6 +1129,12 @@ export function computeSafeToSpend(
   const windowEnd = new Date(now.getTime() + safeWindowDays * 24 * 60 * 60 * 1000);
 
   const missingFx = new Set<string>();
+  for (const account of state.accounts) {
+    if (account.type === "investment") continue;
+    if (convertToBase(account.balance, account.currency, state.profile) === null) {
+      missingFx.add(account.currency);
+    }
+  }
   const upcomingBills = state.recurring
     .filter((recurring) => recurring.active && recurring.type === "expense")
     .reduce((sum, recurring) => {
