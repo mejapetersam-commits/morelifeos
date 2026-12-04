@@ -66,19 +66,35 @@ export function goalFunding(
   profile?: Profile,
 ): GoalFundingView {
   const missingFx = new Set<string>();
+  // Over-allocated accounts must never make the sum of goal funding exceed
+  // the cash actually held. Scale every claim on an account proportionally,
+  // so no goal gets arbitrary priority and the same balance cannot fund
+  // multiple goals more than once.
+  const allocatedByAccount = new Map<string, number>();
+  for (const allocation of allocations) {
+    allocatedByAccount.set(
+      allocation.accountId,
+      (allocatedByAccount.get(allocation.accountId) ?? 0) + allocation.amount,
+    );
+  }
   const lines = allocations
     .filter((allocation) => allocation.goalId === goal.id)
     .map((allocation) => {
       const account = accounts.find((item) => item.id === allocation.accountId);
+      const totalAllocated = allocatedByAccount.get(allocation.accountId) ?? 0;
+      const availableBalance = Math.max(0, account?.balance ?? 0);
+      const effectiveAmount = account && totalAllocated > 0
+        ? allocation.amount * Math.min(1, availableBalance / totalAllocated)
+        : 0;
       const currency = account?.currency ?? profile?.currency ?? "KSh";
       const converted = profile
-        ? convertToBase(allocation.amount, currency, profile)
-        : allocation.amount;
+        ? convertToBase(effectiveAmount, currency, profile)
+        : effectiveAmount;
       if (converted === null) missingFx.add(currency);
       return {
         accountId: allocation.accountId,
         accountName: account?.name ?? "Unknown account",
-        amount: allocation.amount,
+        amount: effectiveAmount,
         currency,
         baseAmount: converted ?? 0,
       };

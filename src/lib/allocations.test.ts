@@ -121,6 +121,29 @@ describe("goalFunding", () => {
     expect(view.lines.map((l) => l.accountName)).toEqual(["Sanlam MMF", "NCBA", "CIC MMF"]);
   });
 
+  it("caps goal funding at the account's actual balance when over-allocated", () => {
+    const overAllocated = [alloc("a1", "vitara", "sanlam", 50_000)];
+    const view = goalFunding(goal("vitara", 100_000), overAllocated, [
+      acct("sanlam", "Sanlam MMF", 20_000),
+    ]);
+    expect(view.allocated).toBe(20_000);
+    expect(view.lines[0].amount).toBe(20_000);
+    expect(view.funded).toBe(20_000);
+  });
+
+  it("shares an over-allocated account balance proportionally across goals", () => {
+    const shared = [
+      alloc("a1", "vitara", "sanlam", 40_000),
+      alloc("a2", "emergency", "sanlam", 40_000),
+    ];
+    const account = [acct("sanlam", "Sanlam MMF", 60_000)];
+    const vitara = goalFunding(goal("vitara", 100_000), shared, account);
+    const emergency = goalFunding(goal("emergency", 100_000), shared, account);
+    expect(vitara.allocated).toBe(30_000);
+    expect(emergency.allocated).toBe(30_000);
+    expect(vitara.allocated + emergency.allocated).toBe(60_000);
+  });
+
   it("converts foreign-currency allocations before applying them to a base-currency goal", () => {
     const usdAccount = { ...acct("usd", "USD account", 100), currency: "USD" };
     const usdAllocation = [alloc("usd-allocation", "vitara", "usd", 100)];
