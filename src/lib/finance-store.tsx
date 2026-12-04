@@ -191,6 +191,8 @@ interface Ctx {
   convertInboxItemToTask: (id: string, task: Omit<PlanTask, "id">) => void;
   convertInboxItemToGoal: (id: string, goal: Omit<Goal, "id" | "createdAt">) => void;
   convertInboxItemToExpense: (id: string, transaction: Omit<Transaction, "id">) => void;
+  convertInboxItemToTransaction: (id: string, transaction: Omit<Transaction, "id">) => void;
+  convertInboxItemToOpportunity: (id: string, opportunity: Omit<IncomeOpportunity, "id" | "createdAt">) => void;
   addDecision: (d: Omit<Decision, "id" | "createdAt">) => void;
   recordDecisionOutcome: (id: string, outcome: DecisionOutcome, note?: string) => void;
   removeDecision: (id: string) => void;
@@ -1232,6 +1234,32 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             accounts: applyTxToAccounts(s.accounts, tx),
             transactions: [tx, ...s.transactions],
             inbox: s.inbox.map((entry) => entry.id === id ? { ...entry, status: "archived", archivedAt: now, convertedAt: now, convertedTo: { type: "transaction", id: tx.id } } : entry),
+          };
+        }),
+      convertInboxItemToTransaction: (id, transaction) =>
+        setState((s) => {
+          const item = s.inbox.find((entry) => entry.id === id && entry.status === "new");
+          if (!item || !["expense", "investment"].includes(transaction.type) || !Number.isFinite(transaction.amount) || transaction.amount <= 0) return s;
+          const tx = prepareTransaction(s, { ...transaction, id: uid() });
+          if (!tx || (tx.type !== "expense" && tx.type !== "investment")) return s;
+          const now = new Date().toISOString();
+          return {
+            ...s,
+            accounts: applyTxToAccounts(s.accounts, tx),
+            transactions: [tx, ...s.transactions],
+            inbox: s.inbox.map((entry) => entry.id === id ? { ...entry, status: "archived", archivedAt: now, convertedAt: now, convertedTo: { type: "transaction", id: tx.id } } : entry),
+          };
+        }),
+      convertInboxItemToOpportunity: (id, opportunity) =>
+        setState((s) => {
+          const item = s.inbox.find((entry) => entry.id === id && entry.status === "new");
+          if (!item || !opportunity.client.trim() || !Number.isFinite(opportunity.amount) || opportunity.amount < 0) return s;
+          const now = new Date().toISOString();
+          const opportunityId = uid();
+          return {
+            ...s,
+            opportunities: [{ ...opportunity, id: opportunityId, createdAt: now }, ...s.opportunities],
+            inbox: s.inbox.map((entry) => entry.id === id ? { ...entry, status: "archived", archivedAt: now, convertedAt: now, convertedTo: { type: "opportunity", id: opportunityId } } : entry),
           };
         }),
       addDecision: (d) =>

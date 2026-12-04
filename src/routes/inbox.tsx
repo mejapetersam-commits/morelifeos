@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { Account, Goal, GoalCategory, Transaction } from "@/lib/finance-types";
+import type { Account, Goal, GoalCategory, IncomeOpportunity, Transaction } from "@/lib/finance-types";
 import type { PlanTask } from "@/lib/personal-os-types";
 import { getDateKey } from "@/lib/execution";
 
@@ -32,7 +32,7 @@ export const Route = createFileRoute("/inbox")({
 });
 
 function InboxPage() {
-  const { state, addInboxItem, updateInboxItem, archiveInboxItem, removeInboxItem, convertInboxItemToTask, convertInboxItemToGoal, convertInboxItemToExpense } = useFinance();
+  const { state, addInboxItem, updateInboxItem, archiveInboxItem, removeInboxItem, convertInboxItemToTask, convertInboxItemToGoal, convertInboxItemToExpense, convertInboxItemToTransaction, convertInboxItemToOpportunity } = useFinance();
   const newItems = state.inbox.filter((i) => i.status === "new");
   const archivedItems = state.inbox.filter((i) => i.status === "archived");
 
@@ -66,6 +66,8 @@ function InboxPage() {
                 onConvertTask={(task) => convertInboxItemToTask(item.id, task)}
                 onConvertGoal={(goal) => convertInboxItemToGoal(item.id, goal)}
                 onConvertExpense={(transaction) => convertInboxItemToExpense(item.id, transaction)}
+                onConvertTransaction={(transaction) => convertInboxItemToTransaction(item.id, transaction)}
+                onConvertOpportunity={(opportunity) => convertInboxItemToOpportunity(item.id, opportunity)}
               />
             ))}
           </div>
@@ -159,37 +161,80 @@ function ConvertGoalDialog({ item, currency, onConvert }: { item: InboxItem; cur
   );
 }
 
-function ConvertExpenseDialog({ item, accounts, currency, onConvert }: {
+function ConvertOpportunityDialog({ item, onConvert }: {
   item: InboxItem;
-  accounts: Account[];
-  currency: string;
-  onConvert: (transaction: Omit<Transaction, "id">) => void;
+  onConvert: (opportunity: Omit<IncomeOpportunity, "id" | "createdAt">) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const [client, setClient] = useState(item.content);
   const [amount, setAmount] = useState("");
-  const [category, setCategory] = useState("Other");
-  const [date, setDate] = useState(getDateKey());
-  const selectedAccount = accounts.find((account) => account.id === accountId);
+  const [expectedDate, setExpectedDate] = useState(getDateKey());
   const submit = () => {
-    if (!selectedAccount || !(Number(amount) > 0) || !date) return;
-    onConvert({ type: "expense", amount: Number(amount), category, accountId, date: new Date(date + "T12:00:00").toISOString(), description: item.content });
+    if (!client.trim() || (amount.trim() && (!Number.isFinite(Number(amount)) || Number(amount) < 0)) || !expectedDate) return;
+    onConvert({
+      client: client.trim(),
+      amount: amount.trim() ? Number(amount) : 0,
+      expectedDate,
+      status: "idea",
+      probability: 25,
+      notes: item.content,
+    });
     setOpen(false);
   };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <Button size="sm" variant="outline" onClick={() => { setAccountId(accounts[0]?.id ?? ""); setAmount(""); setCategory("Other"); setDate(getDateKey()); setOpen(true); }}>Log expense</Button>
+      <Button size="sm" variant="outline" onClick={() => { setClient(item.content); setAmount(""); setExpectedDate(getDateKey()); setOpen(true); }}>Create opportunity</Button>
       <DialogContent>
-        <DialogHeader><DialogTitle>Convert capture to an expense</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>Convert idea to an income opportunity</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1.5"><Label htmlFor={"capture-opportunity-client-" + item.id}>Client or opportunity</Label><Input id={"capture-opportunity-client-" + item.id} value={client} onChange={(event) => setClient(event.target.value)} /></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5"><Label htmlFor={"capture-opportunity-amount-" + item.id}>Estimated value (optional)</Label><Input id={"capture-opportunity-amount-" + item.id} type="number" min="0" step="any" value={amount} onChange={(event) => setAmount(event.target.value)} /></div>
+            <div className="space-y-1.5"><Label htmlFor={"capture-opportunity-date-" + item.id}>Expected date</Label><Input id={"capture-opportunity-date-" + item.id} type="date" value={expectedDate} onChange={(event) => setExpectedDate(event.target.value)} /></div>
+          </div>
+          <p className="text-xs text-muted-foreground">Saved as an idea with a 25% probability. You can update its stage and estimate in Income.</p>
+          <Button className="w-full" onClick={submit} disabled={!client.trim() || !expectedDate}>Create opportunity</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ConvertExpenseDialog({ item, accounts, currency, transactionType, onConvert }: {
+  item: InboxItem;
+  accounts: Account[];
+  currency: string;
+  transactionType: "expense" | "investment";
+  onConvert: (transaction: Omit<Transaction, "id">) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [accountId, setAccountId] = useState(accounts.find((account) => account.type !== "investment")?.id ?? accounts[0]?.id ?? "");
+  const [toAccountId, setToAccountId] = useState(accounts.find((account) => account.type === "investment")?.id ?? "");
+  const [amount, setAmount] = useState("");
+  const [category, setCategory] = useState("Other");
+  const [date, setDate] = useState(getDateKey());
+  const selectedAccount = accounts.find((account) => account.id === accountId);
+  const investmentAccounts = accounts.filter((account) => account.type === "investment");
+  const submit = () => {
+    if (!selectedAccount || !(Number(amount) > 0) || !date || (transactionType === "investment" && (!toAccountId || toAccountId === accountId))) return;
+    onConvert({ type: transactionType, amount: Number(amount), category: transactionType === "investment" ? "Investment" : category, accountId, ...(transactionType === "investment" ? { toAccountId } : {}), date: new Date(date + "T12:00:00").toISOString(), description: item.content });
+    setOpen(false);
+  };
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <Button size="sm" variant="outline" onClick={() => { setAccountId(accounts.find((account) => account.type !== "investment")?.id ?? accounts[0]?.id ?? ""); setToAccountId(accounts.find((account) => account.type === "investment")?.id ?? ""); setAmount(""); setCategory("Other"); setDate(getDateKey()); setOpen(true); }}>{transactionType === "investment" ? "Log investment" : "Log expense"}</Button>
+      <DialogContent>
+        <DialogHeader><DialogTitle>{transactionType === "investment" ? "Convert capture to an investment" : "Convert capture to an expense"}</DialogTitle></DialogHeader>
         {accounts.length === 0 ? <p className="text-sm text-muted-foreground">Create an account in Money before logging an expense.</p> : <div className="space-y-3">
           <div className="space-y-1.5"><Label>Account</Label><Select value={accountId} onValueChange={setAccountId}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name} · {account.currency}</SelectItem>)}</SelectContent></Select></div>
+          {transactionType === "investment" && <div className="space-y-1.5"><Label>Destination investment account</Label>{investmentAccounts.length === 0 ? <p className="text-xs text-muted-foreground">Create an investment account in Investments first. An investment must move money from a funding account into an investment account.</p> : <Select value={toAccountId} onValueChange={setToAccountId}><SelectTrigger><SelectValue placeholder="Choose investment account" /></SelectTrigger><SelectContent>{investmentAccounts.filter((account) => account.id !== accountId).map((account) => <SelectItem key={account.id} value={account.id}>{account.name} · {account.currency}</SelectItem>)}</SelectContent></Select>}</div>}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5"><Label htmlFor={"capture-expense-amount-" + item.id}>Amount ({selectedAccount?.currency ?? currency})</Label><Input id={"capture-expense-amount-" + item.id} type="number" min="0.01" step="any" value={amount} onChange={(event) => setAmount(event.target.value)} /></div>
             <div className="space-y-1.5"><Label htmlFor={"capture-expense-date-" + item.id}>Date</Label><Input id={"capture-expense-date-" + item.id} type="date" value={date} onChange={(event) => setDate(event.target.value)} /></div>
           </div>
           <div className="space-y-1.5"><Label>Category</Label><Select value={category} onValueChange={setCategory}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["Food", "Transport", "Housing", "Lifestyle", "Business", "Investment", "Savings", "Debt", "Other"].map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
           {selectedAccount && selectedAccount.currency !== currency && <p className="text-xs text-muted-foreground">This expense will be saved in {selectedAccount.currency}. Add its exchange rate in Money to include it in base-currency totals.</p>}
-          <Button className="w-full" onClick={submit} disabled={!selectedAccount || !(Number(amount) > 0) || !date}>Save expense</Button>
+          <Button className="w-full" onClick={submit} disabled={!selectedAccount || !(Number(amount) > 0) || !date || (transactionType === "investment" && (!toAccountId || toAccountId === accountId || investmentAccounts.length === 0))}>Save {transactionType}</Button>
         </div>}
       </DialogContent>
     </Dialog>
@@ -207,6 +252,8 @@ function InboxRow({
   onConvertTask,
   onConvertGoal,
   onConvertExpense,
+  onConvertTransaction,
+  onConvertOpportunity,
 }: {
   item: InboxItem;
   archived?: boolean;
@@ -219,6 +266,8 @@ function InboxRow({
   onConvertTask?: (task: Omit<PlanTask, "id">) => void;
   onConvertGoal?: (goal: Omit<Goal, "id" | "createdAt">) => void;
   onConvertExpense?: (transaction: Omit<Transaction, "id">) => void;
+  onConvertTransaction?: (transaction: Omit<Transaction, "id">) => void;
+  onConvertOpportunity?: (opportunity: Omit<IncomeOpportunity, "id" | "createdAt">) => void;
 }) {
   const meta = inboxTypeMeta[item.type];
   const Icon = meta.icon;
@@ -232,7 +281,7 @@ function InboxRow({
           <p className="text-sm">{item.content}</p>
           <div className="mt-1.5 text-xs text-muted-foreground">
             {new Date(item.createdAt).toLocaleDateString()}
-            {archived && item.convertedTo && <span className="ml-2 text-sage">· Converted to {item.convertedTo.type}</span>}
+            {archived && item.convertedTo && <span className="ml-2 text-sage">· Converted to {item.convertedTo.type === "transaction" ? "transaction" : item.convertedTo.type}</span>}
           </div>
         </div>
         {!archived && (
@@ -286,9 +335,11 @@ function InboxRow({
               <ArrowRight className="h-3 w-3" />
             </Link>
           )}
-          {item.type === "expense" && onConvertExpense && <ConvertExpenseDialog item={item} accounts={accounts} currency={currency} onConvert={onConvertExpense} />}
-          {item.type !== "expense" && onConvertTask && <ConvertTaskDialog item={item} goals={goals} onConvert={onConvertTask} />}
-          {(item.type === "goal" || item.type === "idea") && onConvertGoal && <ConvertGoalDialog item={item} currency={currency} onConvert={onConvertGoal} />}
+          {item.type === "expense" && onConvertExpense && <ConvertExpenseDialog item={item} accounts={accounts} currency={currency} transactionType="expense" onConvert={onConvertExpense} />}
+          {item.type === "investment" && onConvertTransaction && <ConvertExpenseDialog item={item} accounts={accounts} currency={currency} transactionType="investment" onConvert={onConvertTransaction} />}
+          {item.type === "idea" && onConvertOpportunity && <ConvertOpportunityDialog item={item} onConvert={onConvertOpportunity} />}
+          {(item.type === "task" || item.type === "reminder" || item.type === "note") && onConvertTask && <ConvertTaskDialog item={item} goals={goals} onConvert={onConvertTask} />}
+          {item.type === "goal" && onConvertGoal && <ConvertGoalDialog item={item} currency={currency} onConvert={onConvertGoal} />}
         </div>
       )}
     </div>

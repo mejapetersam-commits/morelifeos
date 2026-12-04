@@ -270,7 +270,7 @@ export interface InboxItem {
   createdAt: string;
   archivedAt?: string;
   convertedAt?: string;
-  convertedTo?: { type: "task" | "goal" | "transaction"; id: string };
+  convertedTo?: { type: "task" | "goal" | "transaction" | "opportunity"; id: string };
 }
 
 /**

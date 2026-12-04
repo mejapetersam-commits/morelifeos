@@ -123,7 +123,7 @@ function SlidingNav({ pathname, mobile = false }: { pathname: string; mobile?: b
         <span className="absolute -right-4 -top-5 h-14 w-14 rounded-full bg-emerald-300/10 blur-xl" />
       </span>
       {nav.map((item) => {
-        const active = item.to === "/" ? pathname === "/" : pathname.startsWith(item.to);
+        const active = item.to === "/" ? pathname === "/" : item.to === "/money" ? ["/money", "/goals", "/income", "/investments"].some((route) => pathname === route || pathname.startsWith(route + "/")) : pathname.startsWith(item.to);
         const Icon = item.icon;
         return (
           <Link
