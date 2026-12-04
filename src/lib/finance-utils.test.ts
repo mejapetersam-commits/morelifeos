@@ -518,6 +518,32 @@ describe("computeSafeToSpend", () => {
     expect(computeSafeToSpend(state, 20_000, 30).goalReserve).toBeCloseTo(6_666.6667, 3);
   });
 
+
+  it("does not treat investment-account allocations as liquid goal reserves", () => {
+    const in3Months = new Date();
+    in3Months.setMonth(in3Months.getMonth() + 3);
+    const state = makeState({
+      accounts: [makeAccount({ id: "mmf", type: "investment", balance: 20_000 })],
+      goals: [{
+        id: "g1",
+        name: "Emergency fund",
+        target: 60_000,
+        saved: 30_000,
+        deadline: in3Months.toISOString(),
+        createdAt: "",
+      }],
+      allocations: [{
+        id: "allocation",
+        goalId: "g1",
+        accountId: "mmf",
+        amount: 10_000,
+        createdAt: "",
+        updatedAt: "",
+      }],
+    });
+    expect(computeSafeToSpend(state, 20_000, 30).goalReserve).toBe(10_000);
+  });
+
   it("ignores inactive recurring rules", () => {
     const state = makeState({
       recurring: [
