@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { SectionHeader, SectionTitle, StatCard } from "@/components/finance-cards";
 import { useFinance } from "@/lib/finance-store";
+import { usePersonalOS } from "@/lib/personal-os-store";
 import {
   formatMoney,
   futureValue,
@@ -92,6 +93,8 @@ function InvestmentsPage() {
     removeAccount,
     postAccountGrowth,
   } = useFinance();
+  const { data: personalData } = usePersonalOS();
+  const timezone = personalData.calendar.timezone || "Africa/Nairobi";
   const currency = state.profile.currency;
   const summary = computeInvestmentSummary(state);
   const fiveYear = summary.projected.find((p) => p.years === 5)?.value ?? summary.totalInvested;
@@ -276,7 +279,7 @@ function InvestmentsPage() {
                       )}
                       {a.maturityDate && (
                         <span className="rounded-full bg-accent px-2.5 py-1 font-medium text-foreground/70">
-                          Matures {new Date(a.maturityDate).toLocaleDateString()}
+                          Matures {formatSystemDate(a.maturityDate, timezone)}
                         </span>
                       )}
                     </div>
@@ -290,7 +293,7 @@ function InvestmentsPage() {
                       </span>
                       <span>
                         Rate confirmed{" "}
-                        {a.rateUpdatedAt ? new Date(a.rateUpdatedAt).toLocaleDateString() : "never"}
+                        {a.rateUpdatedAt ? formatSystemDate(a.rateUpdatedAt, timezone) : "never"}
                       </span>
                     </div>
 
