@@ -1125,15 +1125,12 @@ export function computeSafeToSpend(
   windowDays = 30,
 ): SafeToSpendResult {
   const now = new Date();
-  const windowEnd = new Date(now.getTime() + windowDays * 24 * 60 * 60 * 1000);
+  const safeWindowDays = Number.isFinite(windowDays) ? Math.max(0, windowDays) : 30;
+  const windowEnd = new Date(now.getTime() + safeWindowDays * 24 * 60 * 60 * 1000);
 
   const missingFx = new Set<string>();
   const upcomingBills = state.recurring
-    .filter((r) => r.active && r.type === "expense")
-    .filter((r) => {
-      const due = new Date(r.nextDate);
-      return due >= now && due <= windowEnd;
-    })
+    .filter((recurring) => recurring.active && recurring.type === "expense")
     .reduce((sum, recurring) => {
       const account = state.accounts.find((item) => item.id === recurring.accountId);
       const currency = account?.currency ?? state.profile.currency;
@@ -1142,20 +1139,49 @@ export function computeSafeToSpend(
         missingFx.add(currency);
         return sum;
       }
-      return sum + converted;
+
+      let due = new Date(recurring.nextDate);
+      if (Number.isNaN(due.getTime())) return sum;
+      let occurrences = 0;
+      while (due >= now && due <= windowEnd && occurrences < 100) {
+        occurrences += 1;
+        if (recurring.frequency === "weekly") {
+          due = new Date(due.getTime() + 7 * 24 * 60 * 60 * 1000);
+        } else {
+          const year = due.getUTCFullYear();
+          const month = due.getUTCMonth() + 1;
+          const anchor = Math.min(31, Math.max(1, recurring.anchor || due.getUTCDate()));
+          const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+          due = new Date(Date.UTC(year, month, Math.min(anchor, lastDay), due.getUTCHours(), due.getUTCMinutes()));
+        }
+      }
+      return sum + occurrences * converted;
     }, 0);
 
-  const goalReserve = state.goals.filter(isFinancialGoal).reduce((s, g) => {
-    const remaining = Math.max(0, g.target - g.saved);
-    if (remaining <= 0) return s;
-    const months = monthsUntil(g.deadline, now);
-    if (months === null) return s;
-    return s + remaining / months;
+  const goalReserve = state.goals.filter(isFinancialGoal).reduce((sum, goal) => {
+    const remaining = Math.max(0, goal.target - goal.saved);
+    if (remaining <= 0) return sum;
+
+    let allocated = 0;
+    for (const allocation of (state.allocations ?? []).filter((item) => item.goalId === goal.id)) {
+      const account = state.accounts.find((item) => item.id === allocation.accountId);
+      if (!account) continue;
+      const converted = convertToBase(allocation.amount, account.currency, state.profile);
+      if (converted === null) {
+        missingFx.add(account.currency);
+        continue;
+      }
+      allocated += converted;
+    }
+
+    const unallocatedRemaining = Math.max(0, remaining - allocated);
+    const months = monthsUntil(goal.deadline, now);
+    if (months === null) return sum;
+    return sum + unallocatedRemaining / months;
   }, 0);
 
   const safeToSpend = liquidBalance - upcomingBills - goalReserve;
-
-  return { liquidBalance, upcomingBills, goalReserve, safeToSpend, windowDays, missingFxCurrencies: Array.from(missingFx).sort() };
+  return { liquidBalance, upcomingBills, goalReserve, safeToSpend, windowDays: safeWindowDays, missingFxCurrencies: Array.from(missingFx).sort() };
 }
 
 export interface EmergencyFundCoverage {
