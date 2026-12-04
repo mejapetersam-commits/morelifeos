@@ -17,10 +17,10 @@ export const inboxTypeMeta: Record<
 > = {
   expense: { label: "Expense", icon: Wallet, hintTo: "/money", hint: "Log it in Money" },
   idea: {
-    label: "Business idea",
+    label: "Business opportunity",
     icon: Lightbulb,
     hintTo: "/income",
-    hint: "Turn into an opportunity",
+    hint: "Create an income opportunity",
   },
   investment: {
     label: "Investment opportunity",
