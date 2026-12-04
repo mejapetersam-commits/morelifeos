@@ -1,6 +1,8 @@
 import { isFinancialGoal } from "./finance-types";
 import type { FinanceState } from "./finance-types";
+import { convertToBase } from "./finance-utils";
 import type { FinanceMetrics } from "./finance-utils";
+import { goalFunding } from "./allocations";
 
 /**
  * Multi-factor, explainable Financial Health Score.
@@ -75,7 +77,7 @@ export function computeHealthScore(
     m.monthExpenses > 0 ||
     m.availableCash !== 0 ||
     financialGoals.length > 0 ||
-    state.profile.debt > 0;
+    m.totalDebt > 0;
 
   // No data yet: a score would be fiction. The UI shows an empty state.
   if (!hasAnyData) return null;
@@ -115,18 +117,18 @@ export function computeHealthScore(
 
   // ── Debt-to-income: 0x annual income -> 100, 2x+ -> 0 ────────────────
   const annualIncome = (m.monthIncome || m.prevIncome) * 12;
-  if (state.profile.debt > 0 || annualIncome > 0) {
+  if (m.totalDebt > 0 || annualIncome > 0) {
     const ratio =
-      annualIncome > 0 ? state.profile.debt / annualIncome : state.profile.debt > 0 ? 2 : 0;
+      annualIncome > 0 ? m.totalDebt / annualIncome : m.totalDebt > 0 ? 2 : 0;
     factors.push({
       key: "debtRatio",
       label: "Debt load",
       score: clamp(100 - ramp(ratio, 0, 2)),
       weight: 15,
       detail:
-        state.profile.debt <= 0
+        m.totalDebt <= 0
           ? "You carry no recorded debt."
-          : `Your debt is ${ratio.toFixed(2)}× your annual income.`,
+          : `Your recorded debt is ${ratio.toFixed(2)}× your annual income.`,
     });
   }
 
@@ -147,10 +149,16 @@ export function computeHealthScore(
   }
 
   // ── Investing habit: share of net worth actually invested ────────────
-  const invested = state.accounts
-    .filter((a) => a.type === "investment")
-    .reduce((s, a) => s + a.balance, 0);
-  const positiveAssets = state.accounts.reduce((s, a) => s + Math.max(0, a.balance), 0);
+  const convertedAssets = state.accounts
+    .map((account) => ({
+      account,
+      value: convertToBase(Math.max(0, account.balance), account.currency, state.profile),
+    }))
+    .filter((item): item is { account: typeof state.accounts[number]; value: number } => item.value !== null);
+  const invested = convertedAssets
+    .filter((item) => item.account.type === "investment")
+    .reduce((sum, item) => sum + item.value, 0);
+  const positiveAssets = convertedAssets.reduce((sum, item) => sum + item.value, 0);
   if (positiveAssets > 0) {
     const share = invested / positiveAssets;
     factors.push({
@@ -184,8 +192,10 @@ export function computeHealthScore(
   // ── Goals: average completion across active goals ────────────────────
   if (financialGoals.length > 0) {
     const avg =
-      financialGoals.reduce((s, g) => s + (g.target > 0 ? Math.min(1, g.saved / g.target) : 0), 0) /
-      financialGoals.length;
+      financialGoals.reduce((sum, goal) => {
+        const funding = goalFunding(goal, state.allocations ?? [], state.accounts, state.profile);
+        return sum + (goal.target > 0 ? Math.min(1, funding.funded / goal.target) : 0);
+      }, 0) / financialGoals.length;
     factors.push({
       key: "goals",
       label: "Goal progress",
