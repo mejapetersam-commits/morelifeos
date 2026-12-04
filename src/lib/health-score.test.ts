@@ -262,3 +262,67 @@ describe("forecastCashFlow", () => {
     expect(f.horizons.map((h) => h.days)).toEqual([7, 30]);
   });
 });
+
+
+describe("financial health score integrity", () => {
+  it("includes itemised liabilities in the debt-to-income factor", () => {
+    const state = makeState({
+      accounts: [acct({ balance: 10_000 })],
+      debts: [{
+        id: "loan",
+        name: "Personal loan",
+        type: "loan",
+        balance: 1_200_000,
+        currency: "KSh",
+        annualInterestRate: 12,
+        minimumPayment: 20_000,
+        createdAt: "",
+        updatedAt: "",
+      }],
+      transactions: [tx({ type: "income", amount: 100_000 })],
+    });
+    const result = computeHealthScore(state, computeMetrics(state))!;
+    const debtFactor = result.factors.find((factor) => factor.key === "debtRatio")!;
+    expect(debtFactor.score).toBe(50);
+    expect(debtFactor.detail).toContain("1.00×");
+  });
+
+  it("converts investment and cash accounts to the base currency before scoring the invested share", () => {
+    const state = makeState({
+      profile: {
+        ...makeState().profile,
+        exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } },
+      },
+      accounts: [
+        acct({ id: "cash", balance: 10_000, currency: "KSh" }),
+        acct({ id: "usd-investment", type: "investment", balance: 100, currency: "USD" }),
+      ],
+    });
+    const result = computeHealthScore(state, computeMetrics(state))!;
+    expect(result.factors.find((factor) => factor.key === "investing")!.score).toBe(100);
+  });
+
+  it("includes liquid goal allocations in goal progress without moving the account balance", () => {
+    const state = makeState({
+      accounts: [acct({ id: "savings", balance: 50_000 })],
+      goals: [{
+        id: "g1",
+        name: "Emergency fund",
+        target: 100_000,
+        saved: 0,
+        deadline: "2027-06-01",
+        createdAt: "",
+      }],
+      allocations: [{
+        id: "a1",
+        goalId: "g1",
+        accountId: "savings",
+        amount: 50_000,
+        createdAt: "",
+        updatedAt: "",
+      }],
+    });
+    const result = computeHealthScore(state, computeMetrics(state))!;
+    expect(result.factors.find((factor) => factor.key === "goals")!.score).toBe(50);
+  });
+});
