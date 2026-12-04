@@ -416,7 +416,7 @@ describe("computeSafeToSpend", () => {
         category: "Housing",
         accountId: "usd",
         frequency: "monthly",
-        anchor: 1,
+        anchor: new Date(daysFromNow(5)).getDate(),
         nextDate: daysFromNow(5),
         active: true,
         createdAt: "",
@@ -448,7 +448,7 @@ describe("computeSafeToSpend", () => {
           category: "Housing",
           accountId: "a1",
           frequency: "monthly",
-          anchor: 1,
+          anchor: new Date(daysFromNow(10)).getDate(),
           nextDate: daysFromNow(10), // inside a 30-day window
           active: true,
           createdAt: new Date().toISOString(),
@@ -460,7 +460,7 @@ describe("computeSafeToSpend", () => {
           category: "Lifestyle",
           accountId: "a1",
           frequency: "monthly",
-          anchor: 1,
+          anchor: new Date(daysFromNow(45)).getDate(),
           nextDate: daysFromNow(45), // outside a 30-day window
           active: true,
           createdAt: new Date().toISOString(),
