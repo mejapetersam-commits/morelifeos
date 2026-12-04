@@ -474,6 +474,50 @@ describe("computeSafeToSpend", () => {
     expect(result.safeToSpend).toBe(50_000 - 5_000 - 10_000);
   });
 
+
+  it("counts every weekly bill occurrence inside the window", () => {
+    const state = makeState({
+      recurring: [{
+        id: "weekly",
+        type: "expense",
+        amount: 2_000,
+        category: "Transport",
+        accountId: "a1",
+        frequency: "weekly",
+        anchor: new Date().getDay(),
+        nextDate: daysFromNow(5),
+        active: true,
+        createdAt: "",
+      }],
+    });
+    expect(computeSafeToSpend(state, 20_000, 30).upcomingBills).toBe(8_000);
+  });
+
+  it("does not reserve goal money already allocated from an account", () => {
+    const in3Months = new Date();
+    in3Months.setMonth(in3Months.getMonth() + 3);
+    const state = makeState({
+      accounts: [makeAccount({ id: "savings", balance: 20_000 })],
+      goals: [{
+        id: "g1",
+        name: "Emergency fund",
+        target: 60_000,
+        saved: 30_000,
+        deadline: in3Months.toISOString(),
+        createdAt: "",
+      }],
+      allocations: [{
+        id: "allocation",
+        goalId: "g1",
+        accountId: "savings",
+        amount: 10_000,
+        createdAt: "",
+        updatedAt: "",
+      }],
+    });
+    expect(computeSafeToSpend(state, 20_000, 30).goalReserve).toBeCloseTo(6_666.6667, 3);
+  });
+
   it("ignores inactive recurring rules", () => {
     const state = makeState({
       recurring: [
