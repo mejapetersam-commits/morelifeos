@@ -1,4 +1,5 @@
-import type { FinanceState, RecurringTransaction } from "./finance-types";
+import type { FinanceState, RecurringTransaction, Transaction } from "./finance-types";
+import { convertToBase } from "./finance-utils";
 
 /**
  * Cash-flow forecasting.
@@ -33,6 +34,7 @@ export interface CashFlowForecast {
   dailyDrift: number;
   /** True when there is too little history to project drift honestly. */
   lowConfidence: boolean;
+  missingFxCurrencies: string[];
 }
 
 function iso(d: Date) {
@@ -78,15 +80,38 @@ export function forecastCashFlow(
   const now = opts.now ?? new Date();
   const end = new Date(now.getTime() + days * DAY);
 
+  const missingFx = new Set<string>();
+  const amountToBase = (amount: number, currency: string) => {
+    const converted = convertToBase(amount, currency, state.profile);
+    if (converted === null) missingFx.add(currency);
+    return converted;
+  };
+  const transactionToBase = (transaction: Transaction) => {
+    const account = state.accounts.find((item) => item.id === transaction.accountId);
+    const currency = account?.currency ?? state.profile.currency;
+    if (
+      transaction.exchangeRateBaseCurrency === state.profile.currency &&
+      typeof transaction.exchangeRateToBase === "number" &&
+      Number.isFinite(transaction.exchangeRateToBase) &&
+      transaction.exchangeRateToBase > 0
+    ) return transaction.amount * transaction.exchangeRateToBase;
+    return amountToBase(transaction.amount, currency);
+  };
+
   const startingBalance = state.accounts
-    .filter((a) => a.type !== "investment")
-    .reduce((s, a) => s + a.balance, 0);
+    .filter((account) => account.type !== "investment")
+    .reduce((sum, account) => sum + (amountToBase(account.balance, account.currency) ?? 0), 0);
 
   // ── Scheduled money ──────────────────────────────────────────────────
   const scheduledByDate = new Map<string, number>();
   for (const rule of state.recurring ?? []) {
+    const account = state.accounts.find((item) => item.id === rule.accountId);
+    const currency = account?.currency ?? state.profile.currency;
+    const convertedAmount = amountToBase(rule.amount, currency);
+    if (convertedAmount === null) continue;
     for (const occ of expandRecurring(rule, now, end)) {
-      scheduledByDate.set(occ.date, (scheduledByDate.get(occ.date) ?? 0) + occ.amount);
+      const signedAmount = rule.type === "income" ? convertedAmount : -convertedAmount;
+      scheduledByDate.set(occ.date, (scheduledByDate.get(occ.date) ?? 0) + signedAmount);
     }
   }
 
@@ -100,8 +125,11 @@ export function forecastCashFlow(
     const ts = new Date(t.date).getTime();
     if (ts < windowStart || ts > now.getTime()) continue;
     earliest = Math.min(earliest, ts);
-    if (t.type === "income") netHistoric += t.amount;
-    else if (t.type === "expense") netHistoric -= t.amount;
+    if (t.type !== "income" && t.type !== "expense") continue;
+    const converted = transactionToBase(t);
+    if (converted === null) continue;
+    if (t.type === "income") netHistoric += converted;
+    else netHistoric -= converted;
   }
   if (earliest !== Infinity) {
     observedDays = Math.max(1, Math.round((now.getTime() - earliest) / DAY));
@@ -110,10 +138,13 @@ export function forecastCashFlow(
   // Money that is ALREADY represented by a recurring rule must not be counted
   // twice — subtract the recurring rules' equivalent daily rate from drift.
   const recurringDailyRate = (state.recurring ?? [])
-    .filter((r) => r.active && r.type !== "transfer")
-    .reduce((s, r) => {
-      const per = r.frequency === "weekly" ? r.amount / 7 : (r.amount * 12) / 365;
-      return s + (r.type === "income" ? per : -per);
+    .filter((rule) => rule.active && rule.type !== "transfer" && rule.type !== "investment")
+    .reduce((sum, rule) => {
+      const account = state.accounts.find((item) => item.id === rule.accountId);
+      const converted = amountToBase(rule.amount, account?.currency ?? state.profile.currency);
+      if (converted === null) return sum;
+      const per = rule.frequency === "weekly" ? converted / 7 : (converted * 12) / 365;
+      return sum + (rule.type === "income" ? per : -per);
     }, 0);
 
   // Averaging over a window shorter than a month makes a single monthly
@@ -122,7 +153,7 @@ export function forecastCashFlow(
   const averagingDays = Math.max(30, observedDays);
   const rawDrift = observedDays > 0 ? netHistoric / averagingDays : 0;
   const dailyDrift = observedDays > 0 ? rawDrift - recurringDailyRate : 0;
-  const lowConfidence = observedDays < 14;
+  const lowConfidence = observedDays < 14 || missingFx.size > 0;
 
   // ── Project day by day ───────────────────────────────────────────────
   const points: ForecastPoint[] = [];
@@ -150,5 +181,6 @@ export function forecastCashFlow(
     shortfallDate,
     dailyDrift,
     lowConfidence,
+    missingFxCurrencies: Array.from(missingFx).sort(),
   };
 }
