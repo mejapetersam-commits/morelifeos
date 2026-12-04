@@ -509,6 +509,11 @@ function SourceCard({
           <div className="text-xs uppercase tracking-wider text-muted-foreground">
             {source.category} · <span className="capitalize">{source.status}</span>
           </div>
+          {a.missingFxCurrencies.length > 0 && (
+            <p className="mt-2 text-xs text-coral">
+              Totals are partial — missing exchange rates for {a.missingFxCurrencies.join(", ")}.
+            </p>
+          )}
         </div>
         <div className="flex gap-1">
           <EditSourceDialog source={source} onSave={onSave} />
