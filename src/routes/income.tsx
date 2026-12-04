@@ -3,7 +3,8 @@ import { useId, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { SectionHeader, SectionTitle, StatCard } from "@/components/finance-cards";
 import { useFinance } from "@/lib/finance-store";
-import { convertFromBase, formatMoney, computePipelineMetrics, computeSourceAnalytics } from "@/lib/finance-utils";
+import { usePersonalOS } from "@/lib/personal-os-store";
+import { convertFromBase, formatMoney, computePipelineMetrics, computeSourceAnalytics, formatSystemDate } from "@/lib/finance-utils";
 import type {
   IncomeOpportunity,
   IncomeSource,
@@ -94,6 +95,8 @@ function IncomePage() {
     updateIncomeSource,
     removeIncomeSource,
   } = useFinance();
+  const { data: personalData } = usePersonalOS();
+  const timezone = personalData.calendar.timezone || "Africa/Nairobi";
   const currency = state.profile.currency;
   const pipeline = computePipelineMetrics(state);
   const sourceAnalytics = computeSourceAnalytics(state);
@@ -162,6 +165,7 @@ function IncomePage() {
                     <OpportunityRow
                       key={o.id}
                       opportunity={o}
+                      timezone={timezone}
                       currency={currency}
                       profile={state.profile}
                       accounts={state.accounts}
@@ -216,6 +220,7 @@ function EmptyState({ icon: Icon, text }: { icon: typeof Briefcase; text: string
 
 function OpportunityRow({
   opportunity: o,
+  timezone,
   currency,
   profile,
   accounts,
@@ -224,6 +229,7 @@ function OpportunityRow({
   onMarkPaid,
 }: {
   opportunity: IncomeOpportunity;
+  timezone: string;
   currency: string;
   profile: Profile;
   accounts: { id: string; name: string; currency: string }[];
@@ -238,7 +244,7 @@ function OpportunityRow({
         <div>
           <div className="font-display text-base font-semibold">{o.client}</div>
           <div className="mt-0.5 text-xs text-muted-foreground">
-            Expected {new Date(o.expectedDate).toLocaleDateString()} · {o.probability}% likely
+            Expected {formatSystemDate(o.expectedDate, timezone)} · {o.probability}% likely
           </div>
         </div>
         <div className="flex items-center gap-2">
