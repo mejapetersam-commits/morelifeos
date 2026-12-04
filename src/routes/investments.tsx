@@ -6,6 +6,7 @@ import { useFinance } from "@/lib/finance-store";
 import { usePersonalOS } from "@/lib/personal-os-store";
 import {
   formatMoney,
+  formatSystemDate,
   futureValue,
   accruedSinceUpdate,
   computeInvestmentSummary,
