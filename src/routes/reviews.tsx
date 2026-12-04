@@ -448,7 +448,7 @@ function FollowUpCard({
     <div className="rounded-2xl bg-surface-elevated p-5 shadow-soft">
       <div className="text-sm font-medium">{decision.description}</div>
       <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
-        <span>{new Date(decision.date).toLocaleDateString()}</span>
+        <span>{formatSystemDate(decision.date, timezone)}</span>
         {decision.amount && <span className="num">{formatMoney(decision.amount, currency)}</span>}
         {decision.expectedOutcome && <span>Expected: {decision.expectedOutcome}</span>}
       </div>
