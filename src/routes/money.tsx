@@ -381,8 +381,8 @@ function Money() {
             ) : filteredTx.length === 0 ? (
               <EmptyState text="No transactions match these filters." />
             ) : (
-              <div className="overflow-hidden rounded-2xl bg-surface-elevated shadow-soft">
-                <table className="w-full text-sm">
+              <div className="overflow-x-auto rounded-2xl bg-surface-elevated shadow-soft">
+                <table className="w-full min-w-[720px] text-sm">
                   <thead className="bg-accent/40 text-left text-xs uppercase tracking-wider text-muted-foreground">
                     <tr>
                       <th className="px-4 py-3">Date</th>
@@ -533,8 +533,8 @@ function Money() {
             {state.recurring.length === 0 ? (
               <EmptyState text="Add rent, salary, or subscriptions so they post automatically." />
             ) : (
-              <div className="overflow-hidden rounded-2xl bg-surface-elevated shadow-soft">
-                <table className="w-full text-sm">
+              <div className="overflow-x-auto rounded-2xl bg-surface-elevated shadow-soft">
+                <table className="w-full min-w-[720px] text-sm">
                   <thead className="bg-accent/40 text-left text-xs uppercase tracking-wider text-muted-foreground">
                     <tr>
                       <th className="px-4 py-3">Description</th>
