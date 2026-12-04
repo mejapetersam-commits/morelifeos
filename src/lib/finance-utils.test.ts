@@ -314,6 +314,24 @@ describe("financial planning projections", () => {
     expect(coverage.shortfall).toBe(30_000);
   });
 
+
+  it("excludes a completed month from the baseline when any income or expense lacks FX", () => {
+    const state = makeState({
+      accounts: [
+        makeAccount({ id: "kes", currency: "KSh" }),
+        makeAccount({ id: "usd", currency: "USD" }),
+      ],
+      transactions: [
+        makeTx({ id: "kes-income", type: "income", accountId: "kes", amount: 1_000, date: "2026-11-10T12:00:00.000Z" }),
+        makeTx({ id: "usd-income", type: "income", accountId: "usd", amount: 100, date: "2026-11-11T12:00:00.000Z" }),
+      ],
+    });
+    const forecast = computeCashFlowForecast(state, 1, new Date("2026-12-15T12:00:00.000Z"));
+    expect(forecast.historyMonths).toBe(0);
+    expect(forecast.averageMonthlyIncome).toBe(0);
+    expect(forecast.missingFxCurrencies).toEqual(["USD"]);
+  });
+
   it("uses the configured timezone for completed and forecast month boundaries", () => {
     const personalOS = createDefaultPersonalOS();
     personalOS.calendar.timezone = "America/Los_Angeles";
@@ -949,4 +967,19 @@ describe("computeSourceAnalytics timezone boundaries", () => {
     expect(analytics.ytd).toBe(800);
     expect(analytics.allTime).toBe(800);
   });
+});
+
+
+describe("income source FX completeness", () => {
+  it("flags missing FX for an income source instead of presenting a complete-looking total", () => {
+    const state = makeState({
+      incomeSources: [{ id: "voice", name: "Voiceover", category: "Business", status: "active", createdAt: "" }],
+      accounts: [makeAccount({ id: "usd", currency: "USD" })],
+      transactions: [makeTx({ type: "income", accountId: "usd", amount: 100, sourceId: "voice", date: thisMonth(1) })],
+    });
+    const [analytics] = computeSourceAnalytics(state);
+    expect(analytics.thisMonth).toBe(0);
+    expect(analytics.missingFxCurrencies).toEqual(["USD"]);
+  });
+
 });
