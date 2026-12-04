@@ -544,6 +544,14 @@ describe("computeSafeToSpend", () => {
     expect(computeSafeToSpend(state, 20_000, 30).goalReserve).toBe(10_000);
   });
 
+
+  it("flags missing FX on liquid accounts used by the safe-to-spend balance", () => {
+    const state = makeState({
+      accounts: [makeAccount({ id: "usd-cash", currency: "USD", balance: 100 })],
+    });
+    expect(computeSafeToSpend(state, 0, 30).missingFxCurrencies).toEqual(["USD"]);
+  });
+
   it("ignores inactive recurring rules", () => {
     const state = makeState({
       recurring: [
