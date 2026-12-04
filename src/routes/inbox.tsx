@@ -208,30 +208,33 @@ function ConvertExpenseDialog({ item, accounts, currency, transactionType, onCon
   onConvert: (transaction: Omit<Transaction, "id">) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const [accountId, setAccountId] = useState(accounts.find((account) => account.type !== "investment")?.id ?? accounts[0]?.id ?? "");
+  const [toAccountId, setToAccountId] = useState(accounts.find((account) => account.type === "investment")?.id ?? "");
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("Other");
   const [date, setDate] = useState(getDateKey());
   const selectedAccount = accounts.find((account) => account.id === accountId);
+  const investmentAccounts = accounts.filter((account) => account.type === "investment");
   const submit = () => {
-    if (!selectedAccount || !(Number(amount) > 0) || !date) return;
-    onConvert({ type: transactionType, amount: Number(amount), category: transactionType === "investment" ? "Investment" : category, accountId, date: new Date(date + "T12:00:00").toISOString(), description: item.content });
+    if (!selectedAccount || !(Number(amount) > 0) || !date || (transactionType === "investment" && (!toAccountId || toAccountId === accountId))) return;
+    onConvert({ type: transactionType, amount: Number(amount), category: transactionType === "investment" ? "Investment" : category, accountId, ...(transactionType === "investment" ? { toAccountId } : {}), date: new Date(date + "T12:00:00").toISOString(), description: item.content });
     setOpen(false);
   };
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <Button size="sm" variant="outline" onClick={() => { setAccountId(accounts[0]?.id ?? ""); setAmount(""); setCategory("Other"); setDate(getDateKey()); setOpen(true); }}>{transactionType === "investment" ? "Log investment" : "Log expense"}</Button>
+      <Button size="sm" variant="outline" onClick={() => { setAccountId(accounts.find((account) => account.type !== "investment")?.id ?? accounts[0]?.id ?? ""); setToAccountId(accounts.find((account) => account.type === "investment")?.id ?? ""); setAmount(""); setCategory("Other"); setDate(getDateKey()); setOpen(true); }}>{transactionType === "investment" ? "Log investment" : "Log expense"}</Button>
       <DialogContent>
         <DialogHeader><DialogTitle>{transactionType === "investment" ? "Convert capture to an investment" : "Convert capture to an expense"}</DialogTitle></DialogHeader>
         {accounts.length === 0 ? <p className="text-sm text-muted-foreground">Create an account in Money before logging an expense.</p> : <div className="space-y-3">
           <div className="space-y-1.5"><Label>Account</Label><Select value={accountId} onValueChange={setAccountId}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{accounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name} · {account.currency}</SelectItem>)}</SelectContent></Select></div>
+          {transactionType === "investment" && <div className="space-y-1.5"><Label>Destination investment account</Label>{investmentAccounts.length === 0 ? <p className="text-xs text-muted-foreground">Create an investment account in Investments first. An investment must move money from a funding account into an investment account.</p> : <Select value={toAccountId} onValueChange={setToAccountId}><SelectTrigger><SelectValue placeholder="Choose investment account" /></SelectTrigger><SelectContent>{investmentAccounts.filter((account) => account.id !== accountId).map((account) => <SelectItem key={account.id} value={account.id}>{account.name} · {account.currency}</SelectItem>)}</SelectContent></Select>}</div>}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5"><Label htmlFor={"capture-expense-amount-" + item.id}>Amount ({selectedAccount?.currency ?? currency})</Label><Input id={"capture-expense-amount-" + item.id} type="number" min="0.01" step="any" value={amount} onChange={(event) => setAmount(event.target.value)} /></div>
             <div className="space-y-1.5"><Label htmlFor={"capture-expense-date-" + item.id}>Date</Label><Input id={"capture-expense-date-" + item.id} type="date" value={date} onChange={(event) => setDate(event.target.value)} /></div>
           </div>
           <div className="space-y-1.5"><Label>Category</Label><Select value={category} onValueChange={setCategory}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["Food", "Transport", "Housing", "Lifestyle", "Business", "Investment", "Savings", "Debt", "Other"].map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div>
           {selectedAccount && selectedAccount.currency !== currency && <p className="text-xs text-muted-foreground">This expense will be saved in {selectedAccount.currency}. Add its exchange rate in Money to include it in base-currency totals.</p>}
-          <Button className="w-full" onClick={submit} disabled={!selectedAccount || !(Number(amount) > 0) || !date}>Save {transactionType}</Button>
+          <Button className="w-full" onClick={submit} disabled={!selectedAccount || !(Number(amount) > 0) || !date || (transactionType === "investment" && (!toAccountId || toAccountId === accountId || investmentAccounts.length === 0))}>Save {transactionType}</Button>
         </div>}
       </DialogContent>
     </Dialog>
