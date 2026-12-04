@@ -41,7 +41,7 @@ import {
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
-import { Trash2, Plus, Pencil, Search, Repeat, AlertCircle } from "lucide-react";
+import { Trash2, Plus, Pencil, Search, Repeat, AlertCircle, ArrowUpRight } from "lucide-react";
 
 export const Route = createFileRoute("/money")({
   head: () => ({
