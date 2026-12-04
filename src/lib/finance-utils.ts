@@ -726,14 +726,19 @@ export function computePipelineMetrics(state: FinanceState): PipelineMetrics {
 
 // ─── Income Sources ────────────────────────────────────────────────────
 
-function sumInRange(state: FinanceState, sourceId: string, start: Date, end: Date) {
+function monthKeyAtOffset(monthKey: string, offset: number): string {
+  const [year, month] = monthKey.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1 + offset, 1));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+function sumInMonth(state: FinanceState, sourceId: string, monthKey: string, timeZone: string): number {
   return state.transactions
-    .filter(
-      (t) =>
-        t.type === "income" &&
-        t.sourceId === sourceId &&
-        new Date(t.date) >= start &&
-        new Date(t.date) < end,
+    .filter((transaction) =>
+      transaction.type === "income" &&
+      transaction.sourceId === sourceId &&
+      !transaction.isOpeningBalance &&
+      getDateKey(new Date(transaction.date), timeZone).slice(0, 7) === monthKey,
     )
     .reduce((sum, transaction) => sum + (transactionToBase(state, transaction) ?? 0), 0);
 }
@@ -750,83 +755,71 @@ export interface SourceAnalytics {
   isMostConsistent: boolean;
 }
 
-export function computeSourceAnalytics(state: FinanceState): SourceAnalytics[] {
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const yearStart = new Date(now.getFullYear(), 0, 1);
-  const yearEnd = new Date(now.getFullYear() + 1, 0, 1);
-  const farPast = new Date(2000, 0, 1);
-
-  const totalThisMonth = state.incomeSources.reduce(
-    (s, src) => s + sumInRange(state, src.id, monthStart, nextMonthStart),
-    0,
-  );
-
-  // Last 6 months, per source, for a consistency (coefficient of variation) check.
-  const monthWindows: [Date, Date][] = [];
-  for (let i = 5; i >= 0; i--) {
-    const start = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const end = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
-    monthWindows.push([start, end]);
-  }
+export function computeSourceAnalytics(state: FinanceState, now = new Date()): SourceAnalytics[] {
+  const timeZone = state.personalOS?.calendar.timezone || "Africa/Nairobi";
+  const currentMonthKey = getDateKey(now, timeZone).slice(0, 7);
+  const [currentYear] = currentMonthKey.split("-").map(Number);
+  const lastMonthKey = monthKeyAtOffset(currentMonthKey, -1);
+  const yearStartKey = `${currentYear}-01`;
+  const yearEndKey = `${currentYear + 1}-01`;
+  const monthWindows = Array.from({ length: 6 }, (_, index) => monthKeyAtOffset(currentMonthKey, index - 5));
 
   const base = state.incomeSources.map((source) => {
-    const thisMonth = sumInRange(state, source.id, monthStart, nextMonthStart);
-    const lastMonth = sumInRange(state, source.id, lastMonthStart, monthStart);
-    const allTime = sumInRange(state, source.id, farPast, new Date(2100, 0, 1));
-    const ytd = sumInRange(state, source.id, yearStart, yearEnd);
+    const allTime = state.transactions
+      .filter((transaction) =>
+        transaction.type === "income" &&
+        transaction.sourceId === source.id &&
+        !transaction.isOpeningBalance,
+      )
+      .reduce((sum, transaction) => sum + (transactionToBase(state, transaction) ?? 0), 0);
+    const thisMonth = sumInMonth(state, source.id, currentMonthKey, timeZone);
+    const lastMonth = sumInMonth(state, source.id, lastMonthKey, timeZone);
+    const ytd = state.transactions
+      .filter((transaction) => {
+        if (transaction.type !== "income" || transaction.sourceId !== source.id || transaction.isOpeningBalance) return false;
+        const month = getDateKey(new Date(transaction.date), timeZone).slice(0, 7);
+        return month >= yearStartKey && month < yearEndKey;
+      })
+      .reduce((sum, transaction) => sum + (transactionToBase(state, transaction) ?? 0), 0);
     const momGrowthPct = lastMonth > 0 ? ((thisMonth - lastMonth) / lastMonth) * 100 : null;
-    const pctContributionThisMonth = totalThisMonth > 0 ? (thisMonth / totalThisMonth) * 100 : 0;
-    const monthlyAmounts = monthWindows.map(([s, e]) =>
-      sumInRange(state, source.id, s, e),
-    );
-    return {
-      source,
-      allTime,
-      thisMonth,
-      lastMonth,
-      momGrowthPct,
-      ytd,
-      pctContributionThisMonth,
-      monthlyAmounts,
-    };
+    const monthlyAmounts = monthWindows.map((monthKey) => sumInMonth(state, source.id, monthKey, timeZone));
+    return { source, allTime, thisMonth, lastMonth, momGrowthPct, ytd, monthlyAmounts };
   });
 
+  const totalThisMonth = base.reduce((sum, item) => sum + item.thisMonth, 0);
   let bestId: string | null = null;
   let bestVal = -1;
-  for (const b of base) {
-    if (b.thisMonth > bestVal) {
-      bestVal = b.thisMonth;
-      bestId = b.source.id;
+  for (const item of base) {
+    if (item.thisMonth > bestVal) {
+      bestVal = item.thisMonth;
+      bestId = item.source.id;
     }
   }
 
   let mostConsistentId: string | null = null;
   let lowestCv = Infinity;
-  for (const b of base) {
-    const nonZeroMonths = b.monthlyAmounts.filter((v) => v > 0);
+  for (const item of base) {
+    const nonZeroMonths = item.monthlyAmounts.filter((value) => value > 0);
     if (nonZeroMonths.length < 2) continue;
-    const mean = nonZeroMonths.reduce((s, v) => s + v, 0) / nonZeroMonths.length;
-    const variance = nonZeroMonths.reduce((s, v) => s + (v - mean) ** 2, 0) / nonZeroMonths.length;
+    const mean = nonZeroMonths.reduce((sum, value) => sum + value, 0) / nonZeroMonths.length;
+    const variance = nonZeroMonths.reduce((sum, value) => sum + (value - mean) ** 2, 0) / nonZeroMonths.length;
     const cv = mean > 0 ? Math.sqrt(variance) / mean : Infinity;
     if (cv < lowestCv) {
       lowestCv = cv;
-      mostConsistentId = b.source.id;
+      mostConsistentId = item.source.id;
     }
   }
 
-  return base.map((b) => ({
-    source: b.source,
-    allTime: b.allTime,
-    thisMonth: b.thisMonth,
-    lastMonth: b.lastMonth,
-    momGrowthPct: b.momGrowthPct,
-    ytd: b.ytd,
-    pctContributionThisMonth: b.pctContributionThisMonth,
-    isBestPerforming: b.source.id === bestId && bestVal > 0,
-    isMostConsistent: b.source.id === mostConsistentId,
+  return base.map((item) => ({
+    source: item.source,
+    allTime: item.allTime,
+    thisMonth: item.thisMonth,
+    lastMonth: item.lastMonth,
+    momGrowthPct: item.momGrowthPct,
+    ytd: item.ytd,
+    pctContributionThisMonth: totalThisMonth > 0 ? (item.thisMonth / totalThisMonth) * 100 : 0,
+    isBestPerforming: item.source.id === bestId && bestVal > 0,
+    isMostConsistent: item.source.id === mostConsistentId,
   }));
 }
 
