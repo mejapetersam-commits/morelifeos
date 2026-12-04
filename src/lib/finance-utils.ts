@@ -12,8 +12,9 @@ import type {
   Debt,
 } from "./finance-types";
 
-export function greeting(now = new Date(), name?: string) {
-  const h = now.getHours();
+export function greeting(now = new Date(), name?: string, timeZone = "Africa/Nairobi") {
+  const hour = new Intl.DateTimeFormat("en-US", { hour: "2-digit", hourCycle: "h23", timeZone }).formatToParts(now).find((part) => part.type === "hour")?.value;
+  const h = Number(hour ?? now.getHours());
   const base = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
   return name ? `${base}, ${name}` : base;
 }
