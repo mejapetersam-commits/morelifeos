@@ -5,7 +5,7 @@ import { useFinance } from "@/lib/finance-store";
 import { useSession } from "@/lib/auth-client";
 import { usePersonalOS } from "@/lib/personal-os-store";
 import { calculateChallengeStats, getDateKey, isRoutineDueOnDate } from "@/lib/execution";
-import { computeMetrics, formatMoney, greeting } from "@/lib/finance-utils";
+import { computeMetrics, formatMoney, formatSystemDate, greeting } from "@/lib/finance-utils";
 import {
   ArrowUpRight, ArrowRight, CalendarDays, CheckCircle2, Wallet, Target, Sparkles,
   ClipboardCheck, Plus, ChevronRight, CalendarCheck, Repeat2, AlertCircle,
@@ -82,7 +82,7 @@ function Home() {
               {now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: timezone })}
             </div>
             <h1 className="mt-2 font-display text-[32px] font-bold tracking-[-0.045em] md:text-[42px]">
-              {greeting(now, firstName)}<span className="text-sage">.</span>
+              {greeting(now, firstName, timezone)}<span className="text-sage">.</span>
             </h1>
             <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-muted-foreground">A clearer view of what matters today and where your time is going.</p>
           </div>
@@ -194,7 +194,7 @@ function Home() {
             <SectionTitle eyebrow="Look back, move forward" title="Financial review" />
             {latestReview ? (
               <div className="rounded-2xl bg-background/80 p-4">
-                <div className="text-xs text-muted-foreground">Latest review · week of {new Date(latestReview.weekOf).toLocaleDateString()}</div>
+                <div className="text-xs text-muted-foreground">Latest review · week of {formatSystemDate(latestReview.weekOf, timezone)}</div>
                 <p className="mt-2 text-sm font-medium">Your latest financial reflection is ready to revisit.</p>
               </div>
             ) : (
@@ -217,7 +217,7 @@ function Home() {
                 <div className="mt-3 h-2 overflow-hidden rounded-full bg-accent"><div className="h-full rounded-full bg-sage transition-all" style={{ width: goalProgress + "%" }} /></div>
                 <p className="mt-2 text-xs text-muted-foreground">
                   {featuredGoal.category ?? "Personal"} · {featuredGoal.status ?? "Not started"}
-                  {featuredGoal.deadline ? ` · Target ${new Date(featuredGoal.deadline).toLocaleDateString()}` : ""}
+                  {featuredGoal.deadline ? ` · Target ${formatSystemDate(featuredGoal.deadline, timezone)}` : ""}
                 </p>
               </>
             ) : (

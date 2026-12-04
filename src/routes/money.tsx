@@ -5,8 +5,9 @@ import { SectionHeader } from "@/components/finance-cards";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { ImportTransactions } from "@/components/ImportTransactions";
 import { useFinance } from "@/lib/finance-store";
+import { usePersonalOS } from "@/lib/personal-os-store";
 import { accountAllocationView } from "@/lib/allocations";
-import { calculateDebtPayoffPlan, computeCashFlowForecast, computeEmergencyFundCoverage, computeMetrics, convertBetweenCurrencies, convertToBase, formatMoney } from "@/lib/finance-utils";
+import { calculateDebtPayoffPlan, computeCashFlowForecast, computeEmergencyFundCoverage, computeMetrics, convertBetweenCurrencies, convertToBase, formatMoney, formatSystemDate } from "@/lib/finance-utils";
 import type {
   AccountType,
   Budget,
@@ -69,14 +70,14 @@ const categories = [
   "Other",
 ];
 
-function NetWorthHistory({ snapshots, currency }: { snapshots: NetWorthSnapshot[]; currency: string }) {
+function NetWorthHistory({ snapshots, currency, timezone }: { snapshots: NetWorthSnapshot[]; currency: string; timezone: string }) {
   const gradientId = "net-worth-" + useId().replace(/:/g, "");
   const currencySnapshots = snapshots.filter((snapshot) => snapshot.currency === currency);
   const partialCount = currencySnapshots.filter((snapshot) => snapshot.missingFxCurrencies.length > 0).length;
   const data = currencySnapshots.filter((snapshot) => snapshot.missingFxCurrencies.length === 0)
     .sort((left, right) => left.date.localeCompare(right.date))
     .slice(-12)
-    .map((snapshot) => ({ ...snapshot, label: new Date(snapshot.date + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) }));
+    .map((snapshot) => ({ ...snapshot, label: formatSystemDate(snapshot.date, timezone, { month: "short", day: "numeric" }) }));
   return (
     <section className="dashboard-card mb-6 rounded-2xl border border-border/60 bg-surface-elevated p-4 shadow-soft sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -123,6 +124,8 @@ function Money() {
     updateDebt,
     removeDebt,
   } = useFinance();
+  const { data: personalData } = usePersonalOS();
+  const timezone = personalData.calendar.timezone || "Africa/Nairobi";
   const currency = state.profile.currency;
   const m = computeMetrics(state);
   const foreignCurrencies = Array.from(new Set([...state.accounts.map((account) => account.currency), ...(state.debts ?? []).map((debt) => debt.currency)].filter((value) => value && value !== currency))).sort();
@@ -190,7 +193,7 @@ function Money() {
           <Link to="/investments" className="rounded-full border border-border px-3 py-1.5 text-xs font-medium text-foreground/75 transition-colors hover:border-ocean/50 hover:text-ocean">Investments</Link>
           <Link to="/income" className="rounded-full border border-border px-3 py-1.5 text-xs font-medium text-foreground/75 transition-colors hover:border-ocean/50 hover:text-ocean">Income sources</Link>
         </div>
-        <NetWorthHistory snapshots={state.netWorthSnapshots ?? []} currency={currency} />
+        <NetWorthHistory snapshots={state.netWorthSnapshots ?? []} currency={currency} timezone={timezone} />
 
         <Tabs defaultValue="accounts">
           <TabsList className="flex h-auto flex-wrap gap-1">
@@ -402,7 +405,7 @@ function Money() {
                             : "text-ocean";
                       return (
                         <tr key={t.id} className="border-t border-border/60">
-                          <td className="px-4 py-3 num">{new Date(t.date).toLocaleDateString()}</td>
+                          <td className="px-4 py-3 num">{formatSystemDate(t.date, timezone)}</td>
                           <td className="px-4 py-3 capitalize">{t.type}</td>
                           <td className="px-4 py-3">{t.category}</td>
                           <td className="px-4 py-3 text-muted-foreground">
@@ -555,7 +558,7 @@ function Money() {
                         <td className="px-4 py-3 capitalize">{r.type}</td>
                         <td className="px-4 py-3 capitalize">{r.frequency}</td>
                         <td className="px-4 py-3 num">
-                          {new Date(r.nextDate).toLocaleDateString()}
+                          {formatSystemDate(r.nextDate, timezone)}
                         </td>
                         <td className="px-4 py-3 text-right num font-medium">
                           {formatMoney(r.amount, state.accounts.find((account) => account.id === r.accountId)?.currency ?? currency)}

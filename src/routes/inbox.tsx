@@ -3,6 +3,8 @@ import { useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { SectionHeader, SectionTitle } from "@/components/finance-cards";
 import { useFinance } from "@/lib/finance-store";
+import { usePersonalOS } from "@/lib/personal-os-store";
+import { formatSystemDate } from "@/lib/finance-utils";
 import type { InboxItem, InboxItemType } from "@/lib/finance-types";
 import { CaptureBar, inboxTypeMeta } from "@/components/CaptureBar";
 import {
@@ -33,6 +35,8 @@ export const Route = createFileRoute("/inbox")({
 
 function InboxPage() {
   const { state, addInboxItem, updateInboxItem, archiveInboxItem, removeInboxItem, convertInboxItemToTask, convertInboxItemToGoal, convertInboxItemToExpense, convertInboxItemToTransaction, convertInboxItemToOpportunity } = useFinance();
+  const { data: personalData } = usePersonalOS();
+  const timezone = personalData.calendar.timezone || "Africa/Nairobi";
   const newItems = state.inbox.filter((i) => i.status === "new");
   const archivedItems = state.inbox.filter((i) => i.status === "archived");
 
@@ -57,6 +61,7 @@ function InboxPage() {
               <InboxRow
                 key={item.id}
                 item={item}
+                timezone={timezone}
                 onRetype={(type) => updateInboxItem(item.id, { type })}
                 onArchive={() => archiveInboxItem(item.id)}
                 onRemove={() => removeInboxItem(item.id)}
@@ -83,6 +88,7 @@ function InboxPage() {
                 key={item.id}
                 item={item}
                 archived
+                timezone={timezone}
                 onRetype={(type) => updateInboxItem(item.id, { type })}
                 onArchive={() => {}}
                 onRemove={() => removeInboxItem(item.id)}
@@ -243,6 +249,7 @@ function ConvertExpenseDialog({ item, accounts, currency, transactionType, onCon
 function InboxRow({
   item,
   archived,
+  timezone,
   onRetype,
   onArchive,
   onRemove,
@@ -257,6 +264,7 @@ function InboxRow({
 }: {
   item: InboxItem;
   archived?: boolean;
+  timezone: string;
   onRetype: (type: InboxItemType) => void;
   onArchive: () => void;
   onRemove: () => void;
@@ -280,7 +288,7 @@ function InboxRow({
         <div className="min-w-0 flex-1">
           <p className="text-sm">{item.content}</p>
           <div className="mt-1.5 text-xs text-muted-foreground">
-            {new Date(item.createdAt).toLocaleDateString()}
+            {formatSystemDate(item.createdAt, timezone)}
             {archived && item.convertedTo && <span className="ml-2 text-sage">· Converted to {item.convertedTo.type === "transaction" ? "transaction" : item.convertedTo.type}</span>}
           </div>
         </div>

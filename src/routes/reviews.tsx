@@ -4,7 +4,7 @@ import { AppShell } from "@/components/AppShell";
 import { SectionHeader, SectionTitle } from "@/components/finance-cards";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { useFinance } from "@/lib/finance-store";
-import { computeWeekSummary, formatMoney } from "@/lib/finance-utils";
+import { computeWeekSummary, formatMoney, formatSystemDate } from "@/lib/finance-utils";
 import { addDaysToDateKey, computeExecutionWeekSummary, getDateKey } from "@/lib/execution";
 import { usePersonalOS } from "@/lib/personal-os-store";
 import type { Decision, DecisionOutcome } from "@/lib/finance-types";
@@ -127,6 +127,7 @@ function Reviews() {
                 <FollowUpCard
                   key={d.id}
                   decision={d}
+                  timezone={timezone}
                   currency={currency}
                   onRecord={(outcome, note) => recordDecisionOutcome(d.id, outcome, note)}
                 />
@@ -137,7 +138,7 @@ function Reviews() {
 
         <div className="rounded-2xl bg-surface-elevated p-6 shadow-soft md:p-8">
           <div className="text-xs uppercase tracking-widest text-muted-foreground">
-            Week of {thisWeekStart.toLocaleDateString(undefined, { timeZone: "UTC" })}
+            Week of {formatSystemDate(thisWeekStartKey, timezone)}
           </div>
 
           <WeekStats summary={thisWeek} currency={currency} />
@@ -203,9 +204,9 @@ function Reviews() {
                     <div className="min-w-0">
                       <p className="text-sm font-medium">{decision.description}</p>
                       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                        <span>Decided {new Date(decision.date).toLocaleDateString()}</span>
+                        <span>Decided {formatSystemDate(decision.date, timezone)}</span>
                         {decision.amount !== undefined && <span className="num">{formatMoney(decision.amount, currency)}</span>}
-                        <span>{decision.outcome ? "Outcome recorded" : `Follow-up ${new Date(decision.followUpDate).toLocaleDateString()}`}</span>
+                        <span>{decision.outcome ? "Outcome recorded" : `Follow-up ${formatSystemDate(decision.followUpDate, timezone)}`}</span>
                       </div>
                       {decision.expectedOutcome && <p className="mt-2 text-xs text-muted-foreground">Expected: {decision.expectedOutcome}</p>}
                       {decision.outcome && (
@@ -236,7 +237,7 @@ function Reviews() {
                 return (
                   <div key={r.id} className="rounded-2xl bg-surface-elevated p-6 shadow-soft">
                     <div className="text-xs uppercase tracking-widest text-muted-foreground">
-                      Week of {new Date(`${r.weekOf.slice(0, 10)}T00:00:00.000Z`).toLocaleDateString(undefined, { timeZone: "UTC" })}
+                      Week of {formatSystemDate(r.weekOf.slice(0, 10), timezone)}
                     </div>
                     {weekStats ? <WeekStats summary={weekStats} currency={currency} compact /> : <p className="mt-3 text-xs text-muted-foreground">Financial metrics were not captured when this older review was saved.</p>}
                     {weekExecution ? <ExecutionWeekStats summary={weekExecution} compact /> : <p className="mt-3 text-xs text-muted-foreground">Execution metrics were not captured when this older review was saved.</p>}
@@ -431,10 +432,12 @@ function AddDecisionForm({
 
 function FollowUpCard({
   decision,
+  timezone,
   currency,
   onRecord,
 }: {
   decision: Decision;
+  timezone: string;
   currency: string;
   onRecord: (outcome: DecisionOutcome, note?: string) => void;
 }) {
@@ -445,7 +448,7 @@ function FollowUpCard({
     <div className="rounded-2xl bg-surface-elevated p-5 shadow-soft">
       <div className="text-sm font-medium">{decision.description}</div>
       <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
-        <span>{new Date(decision.date).toLocaleDateString()}</span>
+        <span>{formatSystemDate(decision.date, timezone)}</span>
         {decision.amount && <span className="num">{formatMoney(decision.amount, currency)}</span>}
         {decision.expectedOutcome && <span>Expected: {decision.expectedOutcome}</span>}
       </div>
