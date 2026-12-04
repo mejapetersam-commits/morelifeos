@@ -21,7 +21,7 @@ describe("weekly execution summary", () => {
         { id: "r1", routineId: "daily", date: "2026-12-01", status: "completed" as const },
         { id: "r2", routineId: "daily", date: "2026-12-02", status: "skipped" as const },
         { id: "r3", routineId: "weekly", date: "2026-12-04", status: "completed" as const },
-        { id: "r4", routineId: "custom", date: "2026-12-03", status: "missed" as const },
+        { id: "r4", routineId: "custom", date: "2026-12-02", status: "missed" as const },
       ],
       focusTarget: 2,
       challenge: {
