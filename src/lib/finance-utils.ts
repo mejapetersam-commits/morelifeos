@@ -1151,7 +1151,7 @@ export function computeSafeToSpend(
           const year = due.getUTCFullYear();
           const month = due.getUTCMonth() + 1;
           const anchor = Math.min(31, Math.max(1, recurring.anchor || due.getUTCDate()));
-          const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+          const lastDay = new Date(Date.UTC(year, month + 2, 0)).getUTCDate();
           due = new Date(Date.UTC(year, month, Math.min(anchor, lastDay), due.getUTCHours(), due.getUTCMinutes()));
         }
       }
