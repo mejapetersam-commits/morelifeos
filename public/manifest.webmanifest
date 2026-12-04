@@ -1,0 +1,16 @@
+{
+  "name": "MoreLifeOS | Your Personal Operating System",
+  "short_name": "MoreLifeOS",
+  "description": "A personal operating system for daily execution, financial clarity and long-term growth.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#eaf5ef",
+  "theme_color": "#064e3b",
+  "icons": [
+    { "src": "/pwa-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/pwa-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
