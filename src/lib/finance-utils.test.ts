@@ -313,23 +313,36 @@ describe("financial planning projections", () => {
     expect(coverage.shortfall).toBe(30_000);
   });
 
-  it("forecasts cash using completed-month averages and probability-weighted pipeline income", () => {
+  it("uses the configured timezone for completed and forecast month boundaries", () => {
+    const personalOS = createDefaultPersonalOS();
+    personalOS.calendar.timezone = "America/Los_Angeles";
     const state = makeState({
+      personalOS,
       accounts: [makeAccount({ balance: 5_000 })],
       transactions: [
-        makeTx({ id: "income", type: "income", amount: 1_000, date: "2026-11-15T12:00:00.000Z" }),
-        makeTx({ id: "expense", type: "expense", amount: 500, date: "2026-11-20T12:00:00.000Z" }),
+        makeTx({ id: "oct-income", type: "income", amount: 1_000, date: "2026-10-15T12:00:00.000Z" }),
+        makeTx({ id: "oct-expense", type: "expense", amount: 500, date: "2026-10-20T12:00:00.000Z" }),
+        makeTx({ id: "nov-income", type: "income", amount: 9_000, date: "2026-11-15T12:00:00.000Z" }),
+        makeTx({ id: "nov-expense", type: "expense", amount: 8_000, date: "2026-11-20T12:00:00.000Z" }),
       ],
-      opportunities: [{
-        id: "opp", client: "Client", amount: 1_000, expectedDate: "2027-01-15T12:00:00.000Z",
-        status: "confirmed", probability: 50, createdAt: "",
-      }],
+      opportunities: [
+        {
+          id: "boundary", client: "Boundary", amount: 1_000, expectedDate: "2026-12-01T00:30:00.000Z",
+          status: "confirmed", probability: 50, createdAt: "",
+        },
+        {
+          id: "december", client: "December", amount: 1_000, expectedDate: "2026-12-15T12:00:00.000Z",
+          status: "confirmed", probability: 50, createdAt: "",
+        },
+      ],
     });
-    const forecast = computeCashFlowForecast(state, 1, new Date("2026-12-15T12:00:00.000Z"));
+    // At this instant it is still November 30 in Los Angeles.
+    const forecast = computeCashFlowForecast(state, 1, new Date("2026-12-01T00:30:00.000Z"));
     expect(forecast.historyMonths).toBe(1);
     expect(forecast.averageMonthlyIncome).toBe(1_000);
     expect(forecast.averageMonthlyExpenses).toBe(500);
     expect(forecast.months[0].pipelineIncome).toBe(500);
+    expect(forecast.months[0].month).toBe("Dec 2026");
     expect(forecast.months[0].closingCash).toBe(6_000);
   });
 });
