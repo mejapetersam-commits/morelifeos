@@ -269,4 +269,34 @@ describe("execution date and consistency calculations", () => {
       { id: "2", routineId: "r1", date: "2026-12-03", status: "completed" },
     ], { id: "r1", title: "Daily walk", cadence: "Daily", time: "" }, "2026-12-04")).toBe(2);
   });
+
+  it("ignores check-ins belonging to inactive or deleted routines", () => {
+    const defaults = createDefaultPersonalOS();
+    const personal = {
+      ...defaults,
+      routines: [
+        { id: "active", title: "Daily walk", cadence: "Daily", time: "", active: true },
+        { id: "inactive", title: "Old routine", cadence: "Daily", time: "", active: false },
+      ],
+      routineCheckIns: [
+        { id: "active-checkin", routineId: "active", date: "2026-12-01", status: "completed" as const },
+        { id: "inactive-checkin", routineId: "inactive", date: "2026-12-01", status: "completed" as const },
+        { id: "orphan-checkin", routineId: "deleted-routine", date: "2026-12-01", status: "completed" as const },
+      ],
+    };
+
+    const summary = computeExecutionWeekSummary(
+      personal,
+      [],
+      "2026-11-30",
+      "Africa/Nairobi",
+      new Date("2026-12-01T12:00:00.000Z"),
+    );
+
+    expect(summary.routinesScheduled).toBe(2);
+    expect(summary.routinesCompleted).toBe(1);
+    expect(summary.routinesSkipped).toBe(0);
+    expect(summary.routinesMissed).toBe(0);
+    expect(summary.routineCompletionRate).toBe(50);
+  });
 });

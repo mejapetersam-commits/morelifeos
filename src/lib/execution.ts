@@ -210,7 +210,8 @@ export function computeExecutionWeekSummary(
     }
     return sum + scheduled;
   }, 0);
-  const routineRecords = data.routineCheckIns.filter((item) => isDateKeyInRange(item.date, start, effectiveEnd));
+  const activeRoutineIds = new Set(activeRoutines.map((routine) => routine.id));
+  const routineRecords = data.routineCheckIns.filter((item) => activeRoutineIds.has(item.routineId) && isDateKeyInRange(item.date, start, effectiveEnd));
   const routineKey = (item: RoutineCheckIn) => {
     const routine = activeRoutines.find((candidate) => candidate.id === item.routineId);
     return routine?.cadence.toLowerCase() === "weekly" ? item.routineId : `${item.routineId}:${item.date}`;
