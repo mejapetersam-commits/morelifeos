@@ -1217,17 +1217,26 @@ export interface CashFlowForecast {
  * Transfers and investment movements are excluded from operating cash flow.
  */
 export function computeCashFlowForecast(state: FinanceState, horizon = 3, now = new Date()): CashFlowForecast {
+  const timeZone = state.personalOS?.calendar.timezone || "Africa/Nairobi";
+  const currentMonthKey = getDateKey(now, timeZone).slice(0, 7);
+  const [currentYear, currentMonth] = currentMonthKey.split("-").map(Number);
+  const monthKeyAtOffset = (offset: number) => {
+    const date = new Date(Date.UTC(currentYear, currentMonth - 1 + offset, 1));
+    return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+  };
+  const monthLabel = (monthKey: string) => {
+    const [year, month] = monthKey.split("-").map(Number);
+    return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("en", { month: "short", year: "numeric", timeZone: "UTC" });
+  };
   const missingFx = new Set<string>(computeMetrics(state).missingFxCurrencies);
   const history = Array.from({ length: 3 }, (_, index) => {
-    const start = new Date(now.getFullYear(), now.getMonth() - index - 1, 1);
-    const end = new Date(now.getFullYear(), now.getMonth() - index, 1);
+    const monthKey = monthKeyAtOffset(-index - 1);
     let income = 0;
     let expenses = 0;
     let hasData = false;
     for (const transaction of state.transactions) {
       if (transaction.isOpeningBalance) continue;
-      const date = new Date(transaction.date);
-      if (date < start || date >= end) continue;
+      if (getDateKey(new Date(transaction.date), timeZone).slice(0, 7) !== monthKey) continue;
       if (transaction.type !== "income" && transaction.type !== "expense") continue;
       hasData = true;
       const amount = transactionToBase(state, transaction);
@@ -1251,13 +1260,13 @@ export function computeCashFlowForecast(state: FinanceState, horizon = 3, now = 
 
   const forecastHorizon = Number.isFinite(horizon) ? Math.max(1, Math.min(12, Math.floor(horizon))) : 3;
   for (let index = 1; index <= forecastHorizon; index++) {
-    const start = new Date(now.getFullYear(), now.getMonth() + index, 1);
-    const end = new Date(now.getFullYear(), now.getMonth() + index + 1, 1);
+    const monthKey = monthKeyAtOffset(index);
     const pipelineIncome = state.opportunities
       .filter((opportunity) => ["idea", "quoted", "negotiating", "confirmed"].includes(opportunity.status))
       .filter((opportunity) => {
         const expected = new Date(opportunity.expectedDate);
-        return opportunity.expectedDate && !Number.isNaN(expected.getTime()) && expected >= start && expected < end;
+        return opportunity.expectedDate && !Number.isNaN(expected.getTime()) &&
+          getDateKey(expected, timeZone).slice(0, 7) === monthKey;
       })
       .reduce((sum, opportunity) => sum + opportunity.amount * Math.max(0, Math.min(100, opportunity.probability)) / 100, 0);
     const projectedIncome = averageMonthlyIncome + pipelineIncome;
@@ -1265,7 +1274,7 @@ export function computeCashFlowForecast(state: FinanceState, horizon = 3, now = 
     const projectedNet = projectedIncome - projectedExpenses;
     closingCash += projectedNet;
     months.push({
-      month: start.toLocaleDateString("en", { month: "short", year: "numeric" }),
+      month: monthLabel(monthKey),
       baselineIncome: averageMonthlyIncome,
       pipelineIncome,
       projectedIncome,
