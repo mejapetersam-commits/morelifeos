@@ -255,6 +255,58 @@ describe("forecastCashFlow", () => {
     expect(f.horizons.find((h) => h.days === 30)!.balance).toBeLessThan(90_000);
   });
 
+
+  it("converts mixed-currency cash balances and recurring bills to the profile currency", () => {
+    const state = makeState({
+      profile: {
+        ...makeState().profile,
+        currency: "KSh",
+        exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } },
+      },
+      accounts: [
+        acct({ id: "kes", balance: 10_000, currency: "KSh" }),
+        acct({ id: "usd", balance: 100, currency: "USD" }),
+      ],
+      recurring: [rule({ accountId: "usd", amount: 10, nextDate: "2026-12-06T00:00:00.000Z" })],
+    });
+    const forecast = forecastCashFlow(state, { days: 7, now: new Date("2026-12-04T00:00:00.000Z") });
+    expect(forecast.startingBalance).toBe(23_000);
+    expect(forecast.points.find((point) => point.scheduled !== 0)?.scheduled).toBe(-1_300);
+    expect(forecast.missingFxCurrencies).toEqual([]);
+  });
+
+  it("uses transaction FX snapshots for historical drift and flags missing rates", () => {
+    const state = makeState({
+      profile: {
+        ...makeState().profile,
+        currency: "KSh",
+        exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1 } },
+      },
+      accounts: [acct({ id: "usd", balance: 0, currency: "USD" })],
+      transactions: [
+        tx({
+          type: "income",
+          amount: 100,
+          accountId: "usd",
+          date: "2026-12-01T00:00:00.000Z",
+          exchangeRateToBase: 125,
+          exchangeRateBaseCurrency: "KSh",
+        }),
+        tx({
+          id: "missing-fx",
+          type: "expense",
+          amount: 20,
+          accountId: "usd",
+          date: "2026-12-02T00:00:00.000Z",
+        }),
+      ],
+    });
+    const forecast = forecastCashFlow(state, { days: 7, now: new Date("2026-12-04T00:00:00.000Z") });
+    expect(forecast.dailyDrift).toBeGreaterThan(0);
+    expect(forecast.missingFxCurrencies).toContain("USD");
+    expect(forecast.lowConfidence).toBe(true);
+  });
+
   it("produces one point per day and clamps horizons to the requested window", () => {
     const state = makeState({ accounts: [acct({ balance: 1_000 })] });
     const f = forecastCashFlow(state, { days: 45 });
