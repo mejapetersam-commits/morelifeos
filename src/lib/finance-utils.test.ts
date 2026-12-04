@@ -537,6 +537,27 @@ describe("computeSafeToSpend", () => {
   });
 
 
+  it("allocates over-subscribed liquid balances proportionally, independent of row order", () => {
+    const soon = new Date();
+    soon.setMonth(soon.getMonth() + 1);
+    const later = new Date();
+    later.setMonth(later.getMonth() + 12);
+    const allocations = [
+      { id: "a1", goalId: "soon", accountId: "cash", amount: 40_000, createdAt: "", updatedAt: "" },
+      { id: "a2", goalId: "later", accountId: "cash", amount: 40_000, createdAt: "", updatedAt: "" },
+    ];
+    const base = {
+      accounts: [makeAccount({ id: "cash", balance: 60_000 })],
+      goals: [
+        { id: "soon", name: "Soon", target: 100_000, saved: 0, deadline: soon.toISOString(), createdAt: "" },
+        { id: "later", name: "Later", target: 100_000, saved: 0, deadline: later.toISOString(), createdAt: "" },
+      ],
+    };
+    const forward = computeSafeToSpend(makeState({ ...base, allocations }), 60_000, 30);
+    const reversed = computeSafeToSpend(makeState({ ...base, allocations: [...allocations].reverse() }), 60_000, 30);
+    expect(forward.goalReserve).toBeCloseTo(reversed.goalReserve, 6);
+  });
+
   it("does not treat investment-account allocations as liquid goal reserves", () => {
     const in3Months = new Date();
     in3Months.setMonth(in3Months.getMonth() + 3);

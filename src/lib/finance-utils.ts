@@ -1176,25 +1176,30 @@ export function computeSafeToSpend(
   // Only allocations backed by liquid accounts reduce the cash reserve. Cap
   // each account's allocations at its current balance so a stale over-allocation
   // cannot make safe-to-spend look artificially high.
-  const allocatableByAccount = new Map(
-    state.accounts
-      .filter((account) => account.type !== "investment")
-      .map((account) => [account.id, Math.max(0, account.balance)] as const),
-  );
-  const allocatedByGoal = new Map<string, number>();
+  const liquidAccounts = state.accounts.filter((account) => account.type !== "investment");
+  const allocationsByAccount = new Map<string, typeof state.allocations>();
   for (const allocation of state.allocations ?? []) {
-    const account = state.accounts.find((item) => item.id === allocation.accountId);
-    if (!account || account.type === "investment") continue;
-    const available = allocatableByAccount.get(account.id) ?? 0;
-    const amount = Math.min(Math.max(0, allocation.amount), available);
-    if (amount <= 0) continue;
-    const converted = convertToBase(amount, account.currency, state.profile);
-    if (converted === null) {
-      missingFx.add(account.currency);
-      continue;
+    const rows = allocationsByAccount.get(allocation.accountId) ?? [];
+    rows.push(allocation);
+    allocationsByAccount.set(allocation.accountId, rows);
+  }
+  const allocatedByGoal = new Map<string, number>();
+  for (const [accountId, rows] of allocationsByAccount) {
+    const account = liquidAccounts.find((item) => item.id === accountId);
+    if (!account) continue;
+    const totalAllocated = rows.reduce((sum, allocation) => sum + Math.max(0, allocation.amount), 0);
+    const availableBalance = Math.max(0, account.balance);
+    const scale = totalAllocated > 0 ? Math.min(1, availableBalance / totalAllocated) : 0;
+    for (const allocation of rows) {
+      const amount = Math.max(0, allocation.amount) * scale;
+      if (amount <= 0) continue;
+      const converted = convertToBase(amount, account.currency, state.profile);
+      if (converted === null) {
+        missingFx.add(account.currency);
+        continue;
+      }
+      allocatedByGoal.set(allocation.goalId, (allocatedByGoal.get(allocation.goalId) ?? 0) + converted);
     }
-    allocatableByAccount.set(account.id, available - amount);
-    allocatedByGoal.set(allocation.goalId, (allocatedByGoal.get(allocation.goalId) ?? 0) + converted);
   }
 
   const goalReserve = state.goals.filter(isFinancialGoal).reduce((sum, goal) => {
