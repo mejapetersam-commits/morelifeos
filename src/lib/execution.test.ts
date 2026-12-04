@@ -21,7 +21,7 @@ describe("weekly execution summary", () => {
         { id: "r1", routineId: "daily", date: "2026-12-01", status: "completed" as const },
         { id: "r2", routineId: "daily", date: "2026-12-02", status: "skipped" as const },
         { id: "r3", routineId: "weekly", date: "2026-12-04", status: "completed" as const },
-        { id: "r4", routineId: "custom", date: "2026-12-03", status: "missed" as const },
+        { id: "r4", routineId: "custom", date: "2026-12-02", status: "missed" as const },
       ],
       focusTarget: 2,
       challenge: {
@@ -268,6 +268,32 @@ describe("execution date and consistency calculations", () => {
       { id: "1", routineId: "r1", date: "2026-12-02", status: "completed" },
       { id: "2", routineId: "r1", date: "2026-12-03", status: "completed" },
     ], { id: "r1", title: "Daily walk", cadence: "Daily", time: "" }, "2026-12-04")).toBe(2);
+  });
+
+  it("does not count weekday routine check-ins on unscheduled weekend days", () => {
+    const defaults = createDefaultPersonalOS();
+    const personal = {
+      ...defaults,
+      routines: [
+        { id: "weekdays", title: "Read", cadence: "Weekdays", time: "", active: true },
+      ],
+      routineCheckIns: [
+        { id: "monday", routineId: "weekdays", date: "2026-11-30", status: "completed" as const },
+        { id: "saturday", routineId: "weekdays", date: "2026-12-05", status: "completed" as const },
+      ],
+    };
+
+    const summary = computeExecutionWeekSummary(
+      personal,
+      [],
+      "2026-11-30",
+      "Africa/Nairobi",
+      new Date("2026-12-07T12:00:00.000Z"),
+    );
+
+    expect(summary.routinesScheduled).toBe(5);
+    expect(summary.routinesCompleted).toBe(1);
+    expect(summary.routineCompletionRate).toBe(20);
   });
 
   it("ignores check-ins belonging to inactive or deleted routines", () => {
