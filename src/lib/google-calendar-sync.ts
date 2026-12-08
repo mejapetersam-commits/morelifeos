@@ -53,10 +53,20 @@ export function googleEventToTask(
   timezone: string,
   existing?: PlanTask,
 ): CalendarTask | null {
-  if (!event.id || !event.start || !event.end) return null;
+  if (!event.id) return null;
+  if (event.status === "cancelled") {
+    if (!existing) return null;
+    const linked = (existing as Partial<CalendarTask>).calendarEvent;
+    if (!linked || linked.calendarId !== calendarId || linked.eventId !== event.id) return null;
+    return {
+      ...existing,
+      status: "cancelled",
+      calendarEvent: { ...linked, status: "cancelled" },
+    };
+  }
+  if (!event.start || !event.end) return null;
   const dueDate = dateKey(event.start, timezone);
   if (!dueDate) return null;
-  if (event.status === "cancelled" && !existing) return null;
 
   const allDay = Boolean(event.start.date && event.end.date);
   const status = event.status ?? "confirmed";
