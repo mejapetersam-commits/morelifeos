@@ -57,13 +57,17 @@ describe("opportunity payment posting", () => {
         createdAt: "",
       }],
     });
-    const first = markOpportunityPaidInState(state, "opp-1", "bank", () => "payment-1", "2026-12-08T10:00:00.000Z");
-    const second = markOpportunityPaidInState(first, "opp-1", "bank", () => "payment-2", "2026-12-08T10:01:00.000Z");
+    const first = markOpportunityPaidInState(state, "opp-1", "bank", "2026-12-08T10:00:00.000Z");
+    const second = markOpportunityPaidInState(first, "opp-1", "bank", "2026-12-08T10:01:00.000Z");
+    // A second device acting on the same stale opportunity state generates the same transaction ID.
+    const staleDevice = markOpportunityPaidInState(state, "opp-1", "bank", "2026-12-08T10:00:01.000Z");
 
     expect(first.accounts[0].balance).toBe(6_000);
     expect(second.accounts[0].balance).toBe(6_000);
     expect(second.transactions).toHaveLength(1);
-    expect(second.transactions[0].id).toBe("payment-1");
+    expect(second.transactions[0].id).toBe("opportunity-payment-opp-1");
+    expect(staleDevice.transactions[0].id).toBe(first.transactions[0].id);
+    expect(mergeById(first.transactions, staleDevice.transactions)).toHaveLength(1);
     expect(second.opportunities[0].status).toBe("paid");
   });
 });
