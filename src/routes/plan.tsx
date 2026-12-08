@@ -219,7 +219,8 @@ function GoogleCalendarPanel({
             nextPageToken?: string;
             nextSyncToken?: string;
           };
-          const events = page.items ?? [];
+          const ignoredKeys = new Set(working.ignoredEventKeys);
+          const events = (page.items ?? []).filter((event) => !ignoredKeys.has(`${calendar.id}/${event.id}`));
           pageToken = page.nextPageToken;
           cursor = pageToken
             ? { ...cursor, pageToken }
@@ -318,7 +319,7 @@ function GoogleCalendarPanel({
               </label>
             ))}
           </div>
-          <p className="mt-3 text-[11px] text-muted-foreground">{importedCount} linked calendar tasks in Plan. Task completion is local; deleting a linked task removes the corresponding Google event.</p>
+          <p className="mt-3 text-[11px] text-muted-foreground">{importedCount} linked calendar tasks in Plan. Task completion is local. Deleting writable linked tasks deletes the Google event; read-only events are hidden from Plan only.</p>
         </>
       )}
     </section>
@@ -410,9 +411,14 @@ function Plan() {
   function patchTask(id: string, patch: Partial<PlanTask>) {
     update({ tasks: data.tasks.map((task) => task.id === id ? { ...task, ...patch } : task) });
   }
+  function canWriteCalendarTask(task: PlanTask): boolean {
+    const role = data.calendar.sync?.calendars.find((calendar) => calendar.id === task.calendarEvent?.calendarId)?.accessRole;
+    return ["owner", "writer", "writerWithoutPrivateAccess"].includes(role ?? "");
+  }
+
   async function saveCalendarTask(task: PlanTask) {
     const link = task.calendarEvent;
-    if (!link || link.status === "cancelled") return;
+    if (!link || link.status === "cancelled" || !canWriteCalendarTask(task)) return;
     if (!task.dueDate) {
       toast.error("Set a due date before saving this calendar event.");
       return;
@@ -474,6 +480,25 @@ function Plan() {
 
   async function deleteTask(task: PlanTask) {
     const link = task.calendarEvent;
+    if (link && link.status !== "cancelled" && !canWriteCalendarTask(task)) {
+      const ignoredKey = `${link.calendarId}/${link.eventId}`;
+      setData((current) => {
+        const sync = current.calendar.sync ?? emptyCalendarSyncState();
+        return {
+          ...current,
+          tasks: current.tasks.filter((item) => item.id !== task.id),
+          calendar: {
+            ...current.calendar,
+            sync: {
+              ...sync,
+              ignoredEventKeys: [...new Set([...sync.ignoredEventKeys, ignoredKey])],
+            },
+          },
+        };
+      });
+      toast.success("Event hidden from Plan. The original remains in Google Calendar.");
+      return;
+    }
     if (link && link.status !== "cancelled") {
       if (!window.confirm(`Delete “${task.title}” from Google Calendar and remove it from Plan?`)) return;
       try {
@@ -696,7 +721,7 @@ function Plan() {
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-foreground">
                   <span>{task.done ? `Completed ${task.completedAt ? new Date(task.completedAt).toLocaleString() : ""}` : task.status === "cancelled" ? "Cancelled" : task.dueDate && task.dueDate < today ? "Overdue" : task.dueDate === today ? "Due today" : "Open"}</span>
                   <div className="flex items-center gap-3">
-                    {task.calendarEvent && task.calendarEvent.status !== "cancelled" && <button onClick={() => void saveCalendarTask(task)} className="font-semibold text-emerald hover:underline">Save event to Google</button>}
+                    {task.calendarEvent && task.calendarEvent.status !== "cancelled" && canWriteCalendarTask(task) && <button onClick={() => void saveCalendarTask(task)} className="font-semibold text-emerald hover:underline">Save event to Google</button>}
                     {!task.done && task.status !== "cancelled" && <button onClick={() => deferTask(task)} className="font-semibold text-sage hover:underline">Defer 1 day</button>}
                   </div>
                 </div>
