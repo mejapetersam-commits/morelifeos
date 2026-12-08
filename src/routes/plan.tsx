@@ -286,12 +286,12 @@ function GoogleCalendarPanel({
         <>
           <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
             <select aria-label="Calendar for new event" className="min-w-0 rounded-xl border border-input bg-background px-3 py-2 text-xs" value={selectedCalendarId} onChange={(event) => setSelectedCalendarId(event.target.value)}>
-              {syncState.calendars.filter((calendar) => ["owner", "writer", "writerWithoutPrivateAccess"].includes(calendar.accessRole)).map((calendar) => <option key={calendar.id} value={calendar.id}>{calendar.summary}</option>)}
+              {syncState.calendars.filter((calendar) => calendar.selected && ["owner", "writer", "writerWithoutPrivateAccess"].includes(calendar.accessRole)).map((calendar) => <option key={calendar.id} value={calendar.id}>{calendar.summary}</option>)}
             </select>
             <input aria-label="New calendar event title" className="min-w-0 rounded-xl border border-input bg-background px-3 py-2 text-sm" placeholder="New calendar event…" value={eventTitle} onChange={(event) => setEventTitle(event.target.value)} />
             <input aria-label="Calendar event start" type="datetime-local" className="min-w-0 rounded-xl border border-input bg-background px-2 py-2 text-xs" value={eventStart} onChange={(event) => setEventStart(event.target.value)} />
             <input aria-label="Calendar event end" type="datetime-local" className="min-w-0 rounded-xl border border-input bg-background px-2 py-2 text-xs" value={eventEnd} onChange={(event) => setEventEnd(event.target.value)} />
-            <button onClick={() => void createEvent()} disabled={saving || !eventTitle.trim()} className="rounded-xl bg-emerald px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 sm:col-span-4"><Plus className="mr-1 inline h-3.5 w-3.5" /> Add event to Google Calendar</button>
+            <button onClick={() => void createEvent()} disabled={saving || !eventTitle.trim() || !syncState.calendars.some((calendar) => calendar.id === selectedCalendarId && calendar.selected && ["owner", "writer", "writerWithoutPrivateAccess"].includes(calendar.accessRole))} className="rounded-xl bg-emerald px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 sm:col-span-4"><Plus className="mr-1 inline h-3.5 w-3.5" /> Add event to Google Calendar</button>
           </div>
 
           <div className="mt-4 grid gap-2 sm:grid-cols-2">
