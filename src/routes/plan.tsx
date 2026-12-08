@@ -461,11 +461,13 @@ function Plan() {
         body: JSON.stringify({
           calendarId: link.calendarId,
           eventId: link.eventId,
+          etag: link.etag,
           summary: task.title.trim(),
           description: task.description ?? "",
           ...(start && end ? { start, end } : {}),
         }),
       });
+      if (response.status === 412) throw new Error("This event changed in Google Calendar. Sync your calendars, then retry the update.");
       if (!response.ok) throw new Error((await response.text()) || "Could not update Google Calendar.");
       const payload = await response.json() as { event?: GoogleCalendarEvent };
       setData((current) => ({
