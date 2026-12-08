@@ -395,6 +395,79 @@ function Plan() {
   function patchTask(id: string, patch: Partial<PlanTask>) {
     update({ tasks: data.tasks.map((task) => task.id === id ? { ...task, ...patch } : task) });
   }
+  async function saveCalendarTask(task: PlanTask) {
+    const link = task.calendarEvent;
+    if (!link || link.status === "cancelled") return;
+    const zone = link.timeZone || timezone;
+    let start: { dateTime?: string; date?: string; timeZone?: string };
+    let end: { dateTime?: string; date?: string; timeZone?: string };
+    if (link.allDay) {
+      start = { date: task.dueDate };
+      end = { date: addDaysToDateKey(task.dueDate, 1) };
+    } else {
+      const originalStart = toLocalInput(link.start, zone);
+      const originalEnd = toLocalInput(link.end, zone);
+      if (!originalStart || !originalEnd) {
+        toast.error("This event's time could not be interpreted. Refresh Calendar and try again.");
+        return;
+      }
+      const startTime = originalStart.split("T")[1];
+      const endTime = originalEnd.split("T")[1];
+      const originalStartDate = originalStart.slice(0, 10);
+      const originalEndDate = originalEnd.slice(0, 10);
+      const dayOffset = Math.round((Date.parse(`${originalEndDate}T00:00:00Z`) - Date.parse(`${originalStartDate}T00:00:00Z`)) / 86400000);
+      const endDate = addDaysToDateKey(task.dueDate, dayOffset);
+      start = { dateTime: fromZonedInput(`${task.dueDate}T${startTime}`, zone), timeZone: zone };
+      end = { dateTime: fromZonedInput(`${endDate}T${endTime}`, zone), timeZone: zone };
+    }
+    try {
+      const response = await fetch("/api/google-calendar", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          calendarId: link.calendarId,
+          eventId: link.eventId,
+          summary: task.title.trim(),
+          description: task.description ?? "",
+          start,
+          end,
+        }),
+      });
+      if (!response.ok) throw new Error((await response.text()) || "Could not update Google Calendar.");
+      const payload = await response.json() as { event?: GoogleCalendarEvent };
+      setData((current) => ({
+        ...current,
+        tasks: current.tasks.map((item) => item.id === task.id ? {
+          ...item,
+          calendarEvent: {
+            ...link,
+            etag: payload.event?.etag ?? link.etag,
+            start: payload.event?.start?.dateTime ?? payload.event?.start?.date ?? (start.dateTime ?? start.date),
+            end: payload.event?.end?.dateTime ?? payload.event?.end?.date ?? (end.dateTime ?? end.date),
+          },
+        } : item),
+      }));
+      toast.success("Calendar event updated from Plan.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update Google Calendar.");
+    }
+  }
+
+  async function deleteTask(task: PlanTask) {
+    const link = task.calendarEvent;
+    if (link && link.status !== "cancelled") {
+      if (!window.confirm(`Delete “${task.title}” from Google Calendar and remove it from Plan?`)) return;
+      try {
+        const response = await fetch(`/api/google-calendar?calendarId=${encodeURIComponent(link.calendarId)}&eventId=${encodeURIComponent(link.eventId)}`, { method: "DELETE" });
+        if (!response.ok) throw new Error((await response.text()) || "Could not delete Google Calendar event.");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not delete Google Calendar event.");
+        return;
+      }
+    }
+    update({ tasks: data.tasks.filter((item) => item.id !== task.id) });
+    toast.success(link ? "Calendar event and linked task deleted." : "Task deleted.");
+  }
 
   function toggleTask(task: PlanTask, done: boolean) {
     patchTask(task.id, {
@@ -579,8 +652,9 @@ function Plan() {
               <article key={task.id} className="rounded-xl border border-border/70 bg-background p-3">
                 <div className="flex items-center gap-2">
                   <input aria-label={`Complete ${task.title}`} type="checkbox" checked={task.done} onChange={(e) => toggleTask(task, e.target.checked)} />
+                  {task.source === "google_calendar" && <span className="shrink-0 rounded-md bg-emerald/10 px-1.5 py-1 text-[9px] font-semibold text-emerald">Calendar</span>}
                   <input aria-label="Edit task title" className={`min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none ${task.done ? "text-muted-foreground line-through" : ""}`} value={task.title} onChange={(e) => patchTask(task.id, { title: e.target.value })} />
-                  <button aria-label={`Delete ${task.title}`} onClick={() => update({ tasks: data.tasks.filter((item) => item.id !== task.id) })} className="text-muted-foreground hover:text-coral"><Trash2 className="h-4 w-4" /></button>
+                  <button aria-label={`Delete ${task.title}`} onClick={() => void deleteTask(task)} className="text-muted-foreground hover:text-coral"><Trash2 className="h-4 w-4" /></button>
                 </div>
                 {task.description !== undefined && <textarea aria-label={`Details for ${task.title}`} className="mt-2 min-h-10 w-full rounded-lg bg-surface px-2.5 py-2 text-xs outline-none" placeholder="Add details…" value={task.description} onChange={(e) => patchTask(task.id, { description: e.target.value })} />}
                 <div className="mt-2 grid gap-2 sm:grid-cols-4">
@@ -596,7 +670,10 @@ function Plan() {
                 </div>
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-foreground">
                   <span>{task.done ? `Completed ${task.completedAt ? new Date(task.completedAt).toLocaleString() : ""}` : task.status === "cancelled" ? "Cancelled" : task.dueDate && task.dueDate < today ? "Overdue" : task.dueDate === today ? "Due today" : "Open"}</span>
-                  {!task.done && task.status !== "cancelled" && <button onClick={() => deferTask(task)} className="font-semibold text-sage hover:underline">Defer 1 day</button>}
+                  <div className="flex items-center gap-3">
+                    {task.calendarEvent && task.calendarEvent.status !== "cancelled" && <button onClick={() => void saveCalendarTask(task)} className="font-semibold text-emerald hover:underline">Save event to Google</button>}
+                    {!task.done && task.status !== "cancelled" && <button onClick={() => deferTask(task)} className="font-semibold text-sage hover:underline">Defer 1 day</button>}
+                  </div>
                 </div>
               </article>
             ))}
