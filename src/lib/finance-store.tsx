@@ -563,6 +563,43 @@ export function removeAccountWithReversal(state: FinanceState, accountId: string
   });
 }
 
+/** Mark an opportunity paid once and post its matching income transaction. */
+export function markOpportunityPaidInState(
+  state: FinanceState,
+  opportunityId: string,
+  accountId: string,
+  paidAt = new Date().toISOString(),
+): FinanceState {
+  const opportunity = state.opportunities.find((item) => item.id === opportunityId);
+  const paymentTransactionId = `opportunity-payment-${opportunityId}`;
+  if (!opportunity || opportunity.status === "paid" ||
+    state.transactions.some((transaction) => transaction.id === paymentTransactionId) ||
+    !Number.isFinite(opportunity.amount) || opportunity.amount <= 0) return state;
+  const account = state.accounts.find((item) => item.id === accountId);
+  if (!account) return state;
+  const localAmount = convertFromBase(opportunity.amount, account.currency, state.profile);
+  if (localAmount === null || !Number.isFinite(localAmount) || localAmount <= 0) return state;
+  const rawTransaction: Transaction = {
+    id: paymentTransactionId,
+    type: "income",
+    amount: localAmount,
+    category: "Business",
+    accountId,
+    date: paidAt,
+    description: `Payment from ${opportunity.client}`,
+  };
+  const transaction = prepareTransaction(state, rawTransaction);
+  if (!transaction) return state;
+  return {
+    ...state,
+    accounts: applyTxToAccounts(state.accounts, transaction),
+    transactions: [transaction, ...state.transactions],
+    opportunities: state.opportunities.map((item) =>
+      item.id === opportunityId ? { ...item, status: "paid", paidDate: paidAt } : item,
+    ),
+  };
+}
+
 function findRemovedIds<T extends { id: string }>(before: T[], after: T[]): string[] {
   const remaining = new Set(after.map((item) => item.id));
   return before.filter((item) => !remaining.has(item.id)).map((item) => item.id);
@@ -1156,33 +1193,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       removeOpportunity: (id) =>
         setState((s) => addDeletionMarkers({ ...s, opportunities: s.opportunities.filter((o) => o.id !== id) }, { opportunities: [id] })),
       markOpportunityPaid: (id, accountId) =>
-        setState((s) => {
-          const opp = s.opportunities.find((o) => o.id === id);
-          if (!opp || !Number.isFinite(opp.amount) || opp.amount <= 0) return s;
-          const account = s.accounts.find((item) => item.id === accountId);
-          if (!account) return s;
-          const localAmount = convertFromBase(opp.amount, account.currency, s.profile);
-          if (localAmount === null) return s;
-          const rawTx: Transaction = {
-            id: uid(),
-            type: "income",
-            amount: localAmount,
-            category: "Business",
-            accountId,
-            date: new Date().toISOString(),
-            description: `Payment from ${opp.client}`,
-          };
-          const tx = prepareTransaction(s, rawTx);
-          if (!tx) return s;
-          return {
-            ...s,
-            accounts: applyTxToAccounts(s.accounts, tx),
-            transactions: [tx, ...s.transactions],
-            opportunities: s.opportunities.map((o) =>
-              o.id === id ? { ...o, status: "paid", paidDate: new Date().toISOString() } : o,
-            ),
-          };
-        }),
+        setState((s) => markOpportunityPaidInState(s, id, accountId)),
       addIncomeSource: (src) =>
         setState((s) => ({
           ...s,
