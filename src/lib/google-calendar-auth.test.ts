@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { googleAccessTokenRequestBody, hasGoogleCalendarScopes } from "./google-calendar-auth";
 
 describe("googleAccessTokenRequestBody", () => {
-  it("uses the Better Auth 1.6 provider selector and local account row ID", () => {
-    expect(googleAccessTokenRequestBody("local-google-account-id")).toEqual({
+  it("uses the Better Auth 1.6 provider selector and provider-assigned account ID", () => {
+    expect(googleAccessTokenRequestBody("google-provider-account-id")).toEqual({
       providerId: "google",
-      accountId: "local-google-account-id",
+      accountId: "google-provider-account-id",
     });
   });
 });
