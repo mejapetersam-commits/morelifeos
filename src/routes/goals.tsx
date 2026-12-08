@@ -5,7 +5,7 @@ import { SectionHeader } from "@/components/finance-cards";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { useFinance } from "@/lib/finance-store";
 import { usePersonalOS } from "@/lib/personal-os-store";
-import { convertToBase, formatMoney, formatSystemDate } from "@/lib/finance-utils";
+import { convertToBase, formatMoney, formatSystemDate, isValidAmount, parseAmount } from "@/lib/finance-utils";
 import { accountAllocationView, goalFunding, validateAllocation } from "@/lib/allocations";
 import { isFinancialGoal } from "@/lib/finance-types";
 import type { Account, Allocation, Goal, Profile } from "@/lib/finance-types";
@@ -169,8 +169,8 @@ function AddContribution({
   }
 
   const submit = () => {
-    if (Number(v) > 0 && accountId) {
-      onAdd(accountId, Number(v));
+    if (isValidAmount(v) && accountId) {
+      onAdd(accountId, parseAmount(v));
       setV("");
     }
   };
@@ -184,7 +184,7 @@ function AddContribution({
           value={v}
           onChange={(e) => setV(e.target.value)}
         />
-        <Button onClick={submit} disabled={!canConvert} className="bg-sage text-sage-foreground hover:bg-sage/90 shrink-0">
+        <Button onClick={submit} disabled={!canConvert || !isValidAmount(v)} className="bg-sage text-sage-foreground hover:bg-sage/90 shrink-0">
           Add
         </Button>
       </div>
@@ -222,11 +222,11 @@ function AddGoalDialog({
   );
 
   const submit = () => {
-    if (!name.trim() || !Number(target)) return;
+    if (!name.trim() || !isValidAmount(target)) return;
     onAdd({
       name: name.trim(),
-      target: Number(target),
-      saved: Number(saved) || 0,
+      target: parseAmount(target),
+      saved: isValidAmount(saved) ? parseAmount(saved) : 0,
       deadline: new Date(deadline).toISOString(),
     });
     setOpen(false);
@@ -324,10 +324,10 @@ function EditGoalDialog({
   };
 
   const submit = () => {
-    if (!name.trim() || !Number(target)) return;
+    if (!name.trim() || !isValidAmount(target)) return;
     onSave({
       name: name.trim(),
-      target: Number(target),
+      target: parseAmount(target),
       deadline: new Date(deadline).toISOString(),
     });
     setOpen(false);
@@ -415,7 +415,7 @@ function GoalAllocations({
   const [amount, setAmount] = useState("");
 
   const selected = accounts.find((a) => a.id === accountId);
-  const parsed = Number(amount) || 0;
+  const parsed = parseAmount(amount) || 0;
   const check = selected
     ? validateAllocation(accounts, allocations, selected.id, goal.id, parsed)
     : null;

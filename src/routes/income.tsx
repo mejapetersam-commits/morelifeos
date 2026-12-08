@@ -4,7 +4,7 @@ import { AppShell } from "@/components/AppShell";
 import { SectionHeader, SectionTitle, StatCard } from "@/components/finance-cards";
 import { useFinance } from "@/lib/finance-store";
 import { usePersonalOS } from "@/lib/personal-os-store";
-import { convertFromBase, formatMoney, computePipelineMetrics, computeSourceAnalytics, formatSystemDate } from "@/lib/finance-utils";
+import { convertFromBase, formatMoney, computePipelineMetrics, computeSourceAnalytics, formatSystemDate, isValidAmount, parseAmount } from "@/lib/finance-utils";
 import type {
   IncomeOpportunity,
   IncomeSource,
@@ -370,10 +370,10 @@ function AddOpportunityDialog({
   const [notes, setNotes] = useState("");
 
   const submit = () => {
-    if (!client.trim() || !amount || Number(amount) <= 0) return;
+    if (!client.trim() || !isValidAmount(amount)) return;
     onAdd({
       client: client.trim(),
-      amount: Number(amount),
+      amount: parseAmount(amount),
       expectedDate: new Date(expectedDate).toISOString(),
       status,
       probability: Math.min(100, Math.max(0, Number(probability) || 0)),
@@ -582,8 +582,8 @@ function SourceForm({
       name: name.trim(),
       category,
       status,
-      monthlyTarget: monthlyTarget ? Number(monthlyTarget) : undefined,
-      annualTarget: annualTarget ? Number(annualTarget) : undefined,
+      monthlyTarget: isValidAmount(monthlyTarget) ? parseAmount(monthlyTarget) : undefined,
+      annualTarget: isValidAmount(annualTarget) ? parseAmount(annualTarget) : undefined,
     });
   };
 

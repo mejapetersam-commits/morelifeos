@@ -7,7 +7,7 @@ import { ImportTransactions } from "@/components/ImportTransactions";
 import { useFinance } from "@/lib/finance-store";
 import { usePersonalOS } from "@/lib/personal-os-store";
 import { accountAllocationView } from "@/lib/allocations";
-import { calculateDebtPayoffPlan, computeCashFlowForecast, computeEmergencyFundCoverage, computeMetrics, convertBetweenCurrencies, convertToBase, formatMoney, formatSystemDate } from "@/lib/finance-utils";
+import { calculateDebtPayoffPlan, computeCashFlowForecast, computeEmergencyFundCoverage, computeMetrics, convertBetweenCurrencies, convertToBase, formatMoney, formatSystemDate, isValidAmount, parseAmount } from "@/lib/finance-utils";
 import type {
   AccountType,
   Budget,
@@ -665,7 +665,7 @@ function DebtManagement({ debts, accounts, onPay, profile, legacyDebt, onSetLega
   const [strategy, setStrategy] = useState<"snowball" | "avalanche">("avalanche");
   const [legacyInput, setLegacyInput] = useState(String(legacyDebt));
   useEffect(() => setLegacyInput(String(legacyDebt)), [legacyDebt]);
-  const plan = calculateDebtPayoffPlan(debts, profile, Number(extraPayment) || 0, strategy);
+  const plan = calculateDebtPayoffPlan(debts, profile, parseAmount(extraPayment) || 0, strategy);
   const missingFx = new Set<string>(plan.missingFxCurrencies);
   const trackedDebt = debts.reduce((sum, debt) => {
     // A cleared debt contributes nothing and must not require an FX rate.
@@ -741,8 +741,8 @@ function DebtPaymentDialog({ debt, accounts, onPay }: {
   const [principal, setPrincipal] = useState("");
   const [interest, setInterest] = useState("0");
   const account = accounts.find((item) => item.id === accountId);
-  const principalAmount = Number(principal);
-  const interestAmount = Number(interest);
+  const principalAmount = parseAmount(principal);
+  const interestAmount = parseAmount(interest);
   const total = principalAmount + interestAmount;
   const valid = !!account && Number.isFinite(principalAmount) && principalAmount > 0 &&
     principalAmount <= debt.balance && Number.isFinite(interestAmount) && interestAmount >= 0 &&
@@ -785,9 +785,9 @@ function AddDebtDialog({ defaultCurrency, onAdd }: {
   const [minimum, setMinimum] = useState("");
   const [dueDay, setDueDay] = useState("");
   const submit = () => {
-    const parsedBalance = Number(balance);
+    const parsedBalance = parseAmount(balance);
     const parsedRate = Number(rate);
-    const parsedMinimum = Number(minimum);
+    const parsedMinimum = parseAmount(minimum);
     if (!name.trim() || !Number.isFinite(parsedBalance) || parsedBalance <= 0 || !Number.isFinite(parsedRate) || parsedRate < 0 || !Number.isFinite(parsedMinimum) || parsedMinimum < 0) return;
     const parsedDueDay = dueDay ? Number(dueDay) : undefined;
     if (parsedDueDay !== undefined && (!Number.isFinite(parsedDueDay) || parsedDueDay < 1 || parsedDueDay > 31)) return;
@@ -809,7 +809,7 @@ function AddDebtDialog({ defaultCurrency, onAdd }: {
           <div className="space-y-1.5"><Label htmlFor="debt-minimum">Minimum monthly payment</Label><Input id="debt-minimum" type="number" min="0" value={minimum} onChange={(event) => setMinimum(event.target.value)} /></div>
           <div className="space-y-1.5"><Label htmlFor="debt-due-day">Due day (optional)</Label><Input id="debt-due-day" type="number" min="1" max="31" value={dueDay} onChange={(event) => setDueDay(event.target.value)} /></div>
         </div>
-        <Button onClick={submit} disabled={!name.trim() || !(Number(balance) > 0) || Number(rate) < 0 || Number(minimum) < 0} className="mt-4 w-full">Save debt</Button>
+        <Button onClick={submit} disabled={!name.trim() || !isValidAmount(balance) || Number(rate) < 0 || !Number.isFinite(parseAmount(minimum)) || parseAmount(minimum) < 0} className="mt-4 w-full">Save debt</Button>
       </DialogContent>
     </Dialog>
   );
@@ -995,7 +995,7 @@ function EditAccountDialog({
 
   const submit = () => {
     if (!name.trim()) return;
-    onSave({ name: name.trim(), type, balance: Number(balance) || 0, currency: currency.trim() || account.currency });
+    onSave({ name: name.trim(), type, balance: parseAmount(balance) || 0, currency: currency.trim() || account.currency });
     setOpen(false);
   };
 
@@ -1102,15 +1102,15 @@ function AddTxDialog({
   const destinationId = type === "transfer" ? toAccountId : type === "investment" ? toInvestmentAccountId : undefined;
   const destinationAccount = accounts.find((account) => account.id === destinationId);
   const differentCurrencies = Boolean(sourceAccount && destinationAccount && sourceAccount.currency !== destinationAccount.currency);
-  const suggestedToAmount = differentCurrencies && Number(amount) > 0 && sourceAccount && destinationAccount
-    ? convertBetweenCurrencies(Number(amount), sourceAccount.currency, destinationAccount.currency, profile)
+  const suggestedToAmount = differentCurrencies && isValidAmount(amount) && sourceAccount && destinationAccount
+    ? convertBetweenCurrencies(parseAmount(amount), sourceAccount.currency, destinationAccount.currency, profile)
     : null;
-  const needsManualToAmount = differentCurrencies && suggestedToAmount === null && !(Number(toAmount) > 0);
+  const needsManualToAmount = differentCurrencies && suggestedToAmount === null && !isValidAmount(toAmount);
 
   const disabled =
     !accountId ||
     !amount ||
-    Number(amount) <= 0 ||
+    !isValidAmount(amount) ||
     (type === "investment" && (!toInvestmentAccountId || toInvestmentAccountId === accountId)) ||
     (type === "transfer" && (!toAccountId || toAccountId === accountId)) ||
     needsManualToAmount;
@@ -1119,11 +1119,11 @@ function AddTxDialog({
     if (disabled) return;
     onAdd({
       type,
-      amount: Number(amount),
+      amount: parseAmount(amount),
       category: type === "income" ? "Income" : type === "investment" ? "Investment" : category,
       accountId,
       toAccountId: destinationId,
-      toAmount: differentCurrencies ? (Number(toAmount) > 0 ? Number(toAmount) : suggestedToAmount ?? undefined) : undefined,
+      toAmount: differentCurrencies ? (isValidAmount(toAmount) ? parseAmount(toAmount) : suggestedToAmount ?? undefined) : undefined,
       date: new Date(date).toISOString(),
       description: description.trim() || undefined,
       sourceId: type === "income" && sourceId !== "none" ? sourceId : undefined,
@@ -1385,11 +1385,11 @@ function EditTransactionDialog({
   const destinationAccount = accounts.find((account) => account.id === transaction.toAccountId);
   const differentCurrencies = Boolean(sourceAccount && destinationAccount && sourceAccount.currency !== destinationAccount.currency);
   const submit = () => {
-    if (!amount || Number(amount) <= 0 || (differentCurrencies && !(Number(toAmount) > 0))) return;
+    if (!isValidAmount(amount) || (differentCurrencies && !isValidAmount(toAmount))) return;
     onSave({
       type,
-      amount: Number(amount),
-      toAmount: differentCurrencies ? Number(toAmount) : undefined,
+      amount: parseAmount(amount),
+      toAmount: differentCurrencies ? parseAmount(toAmount) : undefined,
       category: type === "income" ? "Income" : category,
       date: new Date(date).toISOString(),
       description: description.trim() || undefined,
@@ -1516,8 +1516,8 @@ function AddBudgetDialog({
   const [essential, setEssential] = useState(false);
 
   const submit = () => {
-    if (!limit || Number(limit) <= 0) return;
-    onAdd({ category, monthlyLimit: Number(limit), essential });
+    if (!isValidAmount(limit)) return;
+    onAdd({ category, monthlyLimit: parseAmount(limit), essential });
     setLimit("");
     setEssential(false);
     setOpen(false);
@@ -1622,7 +1622,7 @@ function AddRecurringDialog({
   const [anchor, setAnchor] = useState("1");
   const [description, setDescription] = useState("");
 
-  const disabled = !accountId || !amount || Number(amount) <= 0;
+  const disabled = !accountId || !isValidAmount(amount);
 
   const submit = () => {
     if (disabled) return;

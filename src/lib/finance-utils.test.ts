@@ -1124,3 +1124,17 @@ describe("income source FX completeness", () => {
   });
 
 });
+
+
+describe("amount parsing and display safety", () => {
+  it("parses comma-formatted amounts and rejects invalid input", async () => {
+    const { parseAmount, isValidAmount, formatMoney } = await import("./finance-utils");
+    expect(parseAmount("3,000")).toBe(3000);
+    expect(parseAmount(" 1,234.50 ")).toBe(1234.5);
+    expect(isValidAmount("3,000")).toBe(true);
+    expect(isValidAmount("abc")).toBe(false);
+    expect(isValidAmount("0")).toBe(false);
+    expect(formatMoney(Number.NaN)).toBe("KSh 0");
+    expect(formatMoney(Number.POSITIVE_INFINITY)).toBe("KSh 0");
+  });
+});

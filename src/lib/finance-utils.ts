@@ -119,8 +119,9 @@ export function transactionExpenseToBase(state: FinanceState, transaction: Trans
 }
 
 export function formatMoney(amount: number, currency = "KSh") {
-  const sign = amount < 0 ? "-" : "";
-  const abs = Math.abs(amount);
+  const safeAmount = Number.isFinite(amount) ? amount : 0;
+  const sign = safeAmount < 0 ? "-" : "";
+  const abs = Math.abs(safeAmount);
   return `${sign}${currency} ${abs.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
 }
 
@@ -920,8 +921,15 @@ function parseMpesaDate(dateStr: string, timeStr?: string): string {
   return new Date(y, (m || 1) - 1, d || 1, hours, minutes).toISOString();
 }
 
-function parseAmount(raw: string): number {
-  return parseFloat(raw.replace(/,/g, ""));
+export function parseAmount(raw: string): number {
+  const normalized = raw.replace(/,/g, "").trim();
+  return normalized ? Number(normalized) : Number.NaN;
+}
+
+/** Rejects empty, non-finite, zero, and negative user-entered amounts. */
+export function isValidAmount(raw: string): boolean {
+  const amount = parseAmount(raw);
+  return Number.isFinite(amount) && amount > 0;
 }
 
 /**
