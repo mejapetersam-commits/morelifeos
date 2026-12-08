@@ -160,7 +160,7 @@ interface Ctx {
   updateAccount: (id: string, patch: Partial<Account>) => void;
   removeAccount: (id: string) => void;
   /** Posts accrued interest/growth as a real income transaction and refreshes the account's rate-confirmed date. */
-  postAccountGrowth: (accountId: string, amount: number) => void;
+  postAccountGrowth: (accountId: string, amount: number, expectedRateUpdatedAt: string | undefined) => void;
   addTransaction: (t: Omit<Transaction, "id">) => void;
   updateTransaction: (id: string, patch: Partial<Omit<Transaction, "id">>) => void;
   removeTransaction: (id: string) => void;
@@ -600,6 +600,39 @@ export function markOpportunityPaidInState(
   };
 }
 
+/** Post estimated investment growth once for a specific confirmed-rate period. */
+export function postAccountGrowthInState(
+  state: FinanceState,
+  accountId: string,
+  amount: number,
+  expectedRateUpdatedAt: string | undefined,
+  postedAt = new Date().toISOString(),
+): FinanceState {
+  if (!Number.isFinite(amount) || amount <= 0 || !expectedRateUpdatedAt) return state;
+  const account = state.accounts.find((item) => item.id === accountId);
+  if (!account || account.type !== "investment" || account.rateUpdatedAt !== expectedRateUpdatedAt) return state;
+  const growthTransactionId = `investment-growth-${accountId}-${expectedRateUpdatedAt}`;
+  if (state.transactions.some((transaction) => transaction.id === growthTransactionId)) return state;
+  const rawTransaction: Transaction = {
+    id: growthTransactionId,
+    type: "income",
+    amount,
+    category: "Investment",
+    accountId,
+    date: postedAt,
+    description: "Interest/growth accrued",
+  };
+  const transaction = prepareTransaction(state, rawTransaction);
+  if (!transaction) return state;
+  return {
+    ...state,
+    accounts: applyTxToAccounts(state.accounts, transaction).map((item) =>
+      item.id === accountId ? { ...item, rateUpdatedAt: postedAt } : item,
+    ),
+    transactions: [transaction, ...state.transactions],
+  };
+}
+
 function findRemovedIds<T extends { id: string }>(before: T[], after: T[]): string[] {
   const remaining = new Set(after.map((item) => item.id));
   return before.filter((item) => !remaining.has(item.id)).map((item) => item.id);
@@ -1001,28 +1034,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             transactions: s.transactions.map((t) => (t.id === id ? updated : t)),
           };
         }),
-      postAccountGrowth: (accountId, amount) =>
-        setState((s) => {
-          if (!Number.isFinite(amount) || amount <= 0) return s;
-          const rawTx: Transaction = {
-            id: uid(),
-            type: "income",
-            amount,
-            category: "Investment",
-            accountId,
-            date: new Date().toISOString(),
-            description: "Interest/growth accrued",
-          };
-          const tx = prepareTransaction(s, rawTx);
-          if (!tx) return s;
-          return {
-            ...s,
-            accounts: applyTxToAccounts(s.accounts, tx).map((a) =>
-              a.id === accountId ? { ...a, rateUpdatedAt: new Date().toISOString() } : a,
-            ),
-            transactions: [tx, ...s.transactions],
-          };
-        }),
+      postAccountGrowth: (accountId, amount, expectedRateUpdatedAt) =>
+        setState((s) => postAccountGrowthInState(s, accountId, amount, expectedRateUpdatedAt)),
       removeTransaction: (id) =>
         setState((s) => {
           const tx = s.transactions.find((t) => t.id === id);
