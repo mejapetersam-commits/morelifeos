@@ -4,6 +4,19 @@ export type RoutineCheckInStatus = "completed" | "skipped" | "missed";
 export type ChallengeCheckInStatus = "completed" | "partial" | "missed";
 export type MissedDayRule = "break_streak" | "allow_one_recovery" | "restart";
 
+export type CalendarEventLink = {
+  calendarId: string;
+  eventId: string;
+  etag?: string;
+  recurringEventId?: string;
+  status: "confirmed" | "tentative" | "cancelled";
+  allDay: boolean;
+  start?: string;
+  end?: string;
+  timeZone?: string;
+  googleUpdatedAt?: string;
+};
+
 export type PlanTask = {
   id: string;
   title: string;
@@ -17,6 +30,8 @@ export type PlanTask = {
   createdAt?: string;
   completedAt?: string;
   deferredUntil?: string;
+  source?: "manual" | "google_calendar";
+  calendarEvent?: CalendarEventLink;
 };
 
 export type Routine = {
@@ -53,6 +68,27 @@ export type ChallengeCheckIn = {
 
 export type GrowthItem = { id: string; title: string; detail: string; status: string; targetDate: string; createdAt?: string; updatedAt?: string; completedAt?: string };
 
+export type GoogleCalendarDescriptor = {
+  id: string;
+  summary: string;
+  accessRole: string;
+  primary?: boolean;
+  selected: boolean;
+};
+
+export type GoogleCalendarSyncState = {
+  calendars: GoogleCalendarDescriptor[];
+  calendarListPageToken?: string;
+  calendarListComplete?: boolean;
+  byCalendar: Record<string, {
+    pageToken?: string;
+    syncToken?: string;
+    initialSyncComplete?: boolean;
+  }>;
+  ignoredEventKeys: string[];
+  lastSyncedAt?: string;
+};
+
 export type PersonalOSData = {
   tasks: PlanTask[];
   routines: Routine[];
@@ -69,7 +105,7 @@ export type PersonalOSData = {
     recoveryDaysAllowed: number;
     completedAt?: string;
   };
-  calendar: { embedUrl: string; label: string; timezone: string };
+  calendar: { embedUrl: string; label: string; timezone: string; sync?: GoogleCalendarSyncState };
   growth: { goals: GrowthItem[]; learning: GrowthItem[]; skills: GrowthItem[]; projects: GrowthItem[]; milestones: GrowthItem[] };
   ai: { provider: string };
   /** Version of the one-time migration from morelifeos:personal-os:v1. */
