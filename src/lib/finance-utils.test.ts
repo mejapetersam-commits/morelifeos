@@ -404,6 +404,20 @@ describe("calculateDebtPayoffPlan", () => {
     expect(plan.monthsToPayoff).toBeNull();
   });
 
+  it("ignores fully cleared debts when checking for missing FX rates", () => {
+    const clearedForeignDebt = { ...debts[0], balance: 0, currency: "USD" };
+    const plan = calculateDebtPayoffPlan(
+      [clearedForeignDebt],
+      makeState().profile,
+      0,
+      "avalanche",
+      new Date("2026-12-01T00:00:00.000Z"),
+    );
+    expect(plan.missingFxCurrencies).toEqual([]);
+    expect(plan.monthsToPayoff).toBe(0);
+    expect(plan.schedule).toEqual([]);
+  });
+
   it("rolls a cleared debt's unused minimum payment into the remaining balance", () => {
     const plan = calculateDebtPayoffPlan([
       { ...debts[0], id: "small", balance: 40, minimumPayment: 100, annualInterestRate: 0 },
