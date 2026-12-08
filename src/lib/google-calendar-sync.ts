@@ -107,6 +107,7 @@ export function googleEventToTask(
     if (!linked || linked.calendarId !== calendarId || linked.eventId !== event.id) return null;
     return {
       ...existing,
+      source: "google_calendar",
       status: "cancelled",
       calendarEvent: { ...linked, status: "cancelled" },
     };
@@ -150,7 +151,7 @@ export function googleEventToTask(
       googleUpdatedAt: event.updated,
     },
     done,
-    status: status === "cancelled" ? "cancelled" : taskStatus,
+    status: taskStatus,
     ...(completedAt ? { completedAt } : {}),
   };
   return task;
@@ -164,7 +165,7 @@ export function mergeGoogleEventsIntoTasks(
   timezone: string,
 ): PlanTask[] {
   const merged = new Map(tasks.map((task) => [task.id, task]));
-  const existingByEvent = new Map(
+  const existingByEvent = new Map<string, PlanTask>(
     tasks.flatMap((task) => {
       const linked = (task as Partial<CalendarTask>).calendarEvent;
       return linked?.calendarId && linked.eventId
