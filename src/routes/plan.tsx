@@ -354,7 +354,10 @@ function Plan() {
       !task.done &&
       task.status !== "completed" &&
       task.status !== "cancelled" &&
-      (!task.dueDate || task.dueDate >= today),
+      (!task.dueDate || task.dueDate >= today) &&
+      // Calendar appointments stay in Google Calendar; only today's events
+      // are surfaced as Plan tasks to keep the task list focused.
+      (task.source !== "google_calendar" || task.dueDate === today),
     )
     .sort((a, b) => (a.dueDate || "9999-12-31").localeCompare(b.dueDate || "9999-12-31"));
   const dueToday = data.tasks.filter((task) => task.status !== "cancelled" && task.dueDate === today);
