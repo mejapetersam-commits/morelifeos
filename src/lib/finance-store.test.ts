@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { advanceRecurringDate, applyTxToAccounts, mergeById, mergeByUpdatedAt, mergeStates, prepareTransaction, reverseTransaction } from "./finance-store";
+import { advanceRecurringDate, applyTxToAccounts, mergeById, mergeByUpdatedAt, mergeStates, prepareTransaction, removeAccountWithReversal, reverseTransaction } from "./finance-store";
 import type { Account, FinanceState, Goal, Transaction } from "./finance-types";
 import { createDefaultPersonalOS } from "./personal-os-types";
 
@@ -70,6 +70,46 @@ describe("recurring date advancement", () => {
   it("keeps weekly schedules on seven-day intervals", () => {
     expect(advanceRecurringDate({ ...monthlyRule("2027-01-31T09:00:00.000Z"), frequency: "weekly" }))
       .toBe("2027-02-07T09:00:00.000Z");
+  });
+});
+
+describe("account deletion reverses linked transactions", () => {
+  const accounts: Account[] = [
+    { id: "cash", name: "Cash account", type: "bank", balance: 1_000, currency: "KSh" },
+    { id: "mmf", name: "MMF", type: "investment", balance: 0, currency: "KSh" },
+  ];
+  const state = makeState({ accounts });
+  const contribution = prepareTransaction(state, {
+    id: "contribution",
+    type: "investment",
+    amount: 400,
+    toAmount: 400,
+    category: "Investment",
+    accountId: "cash",
+    toAccountId: "mmf",
+    date: "2026-12-01T00:00:00.000Z",
+  })!;
+
+  it("restores the source account when deleting the destination investment account", () => {
+    const postedAccounts = applyTxToAccounts(accounts, contribution);
+    const result = removeAccountWithReversal(
+      { ...state, accounts: postedAccounts, transactions: [contribution] },
+      "mmf",
+    );
+    expect(result.accounts).toEqual([accounts[0]]);
+    expect(result.transactions).toHaveLength(0);
+    expect(result.deletedRecords?.accounts).toContain("mmf");
+    expect(result.deletedRecords?.transactions).toContain("contribution");
+  });
+
+  it("restores the destination account when deleting the source account", () => {
+    const postedAccounts = applyTxToAccounts(accounts, contribution);
+    const result = removeAccountWithReversal(
+      { ...state, accounts: postedAccounts, transactions: [contribution] },
+      "cash",
+    );
+    expect(result.accounts).toEqual([{ ...accounts[1], balance: 0 }]);
+    expect(result.transactions).toHaveLength(0);
   });
 });
 

@@ -535,6 +535,34 @@ function addDeletionMarkers(state: FinanceState, additions: Record<string, strin
   return { ...state, deletedRecords: mergeDeletionLedgers(state.deletedRecords, additions) };
 }
 
+/**
+ * Removes an account and reverses every transaction touching it before
+ * deletion, so surviving accounts retain correct balances.
+ */
+export function removeAccountWithReversal(state: FinanceState, accountId: string): FinanceState {
+  const affected = state.transactions.filter(
+    (transaction) => transaction.accountId === accountId || transaction.toAccountId === accountId,
+  );
+  let accounts = state.accounts;
+  for (const transaction of affected) {
+    accounts = applyTxToAccounts(accounts, reverseTransaction(transaction));
+  }
+  const allocations = state.allocations.filter((allocation) => allocation.accountId === accountId).map((allocation) => allocation.id);
+  const next: FinanceState = {
+    ...state,
+    accounts: accounts.filter((account) => account.id !== accountId),
+    transactions: state.transactions.filter(
+      (transaction) => transaction.accountId !== accountId && transaction.toAccountId !== accountId,
+    ),
+    allocations: state.allocations.filter((allocation) => allocation.accountId !== accountId),
+  };
+  return addDeletionMarkers(next, {
+    accounts: [accountId],
+    transactions: affected.map((transaction) => transaction.id),
+    allocations,
+  });
+}
+
 function findRemovedIds<T extends { id: string }>(before: T[], after: T[]): string[] {
   const remaining = new Set(after.map((item) => item.id));
   return before.filter((item) => !remaining.has(item.id)).map((item) => item.id);
@@ -910,13 +938,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           ...s,
           accounts: s.accounts.map((a) => (a.id === id ? { ...a, ...patch } : a)),
         })),
-      removeAccount: (id) =>
-        setState((s) => {
-          const transactions = s.transactions.filter((t) => t.accountId === id || t.toAccountId === id).map((t) => t.id);
-          const allocations = s.allocations.filter((al) => al.accountId === id).map((al) => al.id);
-          const next = { ...s, accounts: s.accounts.filter((a) => a.id !== id), transactions: s.transactions.filter((t) => t.accountId !== id && t.toAccountId !== id), allocations: s.allocations.filter((al) => al.accountId !== id) };
-          return addDeletionMarkers(next, { accounts: [id], transactions, allocations });
-        }),
+      removeAccount: (id) => setState((s) => removeAccountWithReversal(s, id)),
       addTransaction: (t) =>
         setState((s) => {
           const tx = prepareTransaction(s, { ...t, id: uid() });
