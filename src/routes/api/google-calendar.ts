@@ -28,7 +28,7 @@ async function getGoogleAccount(request: Request) {
 
 async function getAccessToken(headers: Headers, googleAccount: typeof account.$inferSelect) {
   const result = await auth.api.getAccessToken({
-    body: googleAccessTokenRequestBody(googleAccount.id),
+    body: googleAccessTokenRequestBody(googleAccount.accountId),
     headers,
   });
   if (!result?.accessToken) throw new Error("Google access expired. Reconnect your account.");
