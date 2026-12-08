@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { advanceRecurringDate, applyTxToAccounts, markOpportunityPaidInState, mergeById, mergeByUpdatedAt, mergeStates, postAccountGrowthInState, prepareTransaction, processDueRecurring, removeAccountWithReversal, reverseTransaction } from "./finance-store";
+import { advanceRecurringDate, adjustGoalSavedForTransaction, applyTxToAccounts, markOpportunityPaidInState, mergeById, mergeByUpdatedAt, mergeStates, postAccountGrowthInState, prepareTransaction, processDueRecurring, removeAccountWithReversal, removeTransactionWithReversal, reverseTransaction, updateTransactionWithReversal } from "./finance-store";
 import type { Account, FinanceState, Goal, Transaction } from "./finance-types";
 import { createDefaultPersonalOS } from "./personal-os-types";
 
@@ -193,6 +193,72 @@ describe("recurring date advancement", () => {
   it("keeps weekly schedules on seven-day intervals", () => {
     expect(advanceRecurringDate({ ...monthlyRule("2027-01-31T09:00:00.000Z"), frequency: "weekly" }))
       .toBe("2027-02-07T09:00:00.000Z");
+  });
+});
+
+describe("goal funding follows its contribution transaction", () => {
+  const stateWithContribution = () => {
+    const state = makeState({
+      profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } } },
+      accounts: [{ id: "usd", name: "USD account", type: "bank", balance: 100, currency: "USD" }],
+      goals: [makeGoal({ id: "g1", saved: 2_000 })],
+    });
+    const transaction = prepareTransaction(state, {
+      id: "goal-contribution",
+      type: "expense",
+      amount: 10,
+      category: "Savings",
+      accountId: "usd",
+      goalId: "g1",
+      date: "2026-12-01T00:00:00.000Z",
+      description: "Contribution to Test goal",
+    })!;
+    return {
+      ...state,
+      accounts: applyTxToAccounts(state.accounts, transaction),
+      transactions: [transaction],
+    };
+  };
+
+  it("reverses goal funding when its contribution transaction is deleted", () => {
+    const state = stateWithContribution();
+    const result = removeTransactionWithReversal(state, "goal-contribution");
+    expect(result.accounts[0].balance).toBe(100);
+    expect(result.goals[0].saved).toBe(700);
+    expect(result.transactions).toHaveLength(0);
+  });
+
+  it("adjusts goal funding when a contribution transaction amount is edited", () => {
+    const state = stateWithContribution();
+    const result = updateTransactionWithReversal(state, "goal-contribution", { amount: 20 });
+    expect(result.accounts[0].balance).toBe(80);
+    expect(result.goals[0].saved).toBe(3_300);
+    expect(result.transactions[0].amount).toBe(20);
+  });
+
+  it("reverses goal funding when deleting the account that funded it", () => {
+    const state = stateWithContribution();
+    const result = removeAccountWithReversal(state, "usd");
+    expect(result.accounts).toHaveLength(0);
+    expect(result.goals[0].saved).toBe(700);
+    expect(result.transactions).toHaveLength(0);
+  });
+
+  it("does not adjust goal funding for transactions that are not goal contributions", () => {
+    const state = makeState({
+      accounts: [{ id: "kes", name: "KES", type: "bank", balance: 1_000, currency: "KSh" }],
+      goals: [makeGoal({ id: "g1", saved: 500 })],
+      transactions: [{
+        id: "ordinary-expense",
+        type: "expense",
+        amount: 100,
+        category: "Food",
+        accountId: "kes",
+        date: "2026-12-01T00:00:00.000Z",
+      }],
+    });
+    const result = removeTransactionWithReversal(state, "ordinary-expense");
+    expect(result.goals[0].saved).toBe(500);
   });
 });
 
