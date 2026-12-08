@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { account } from "@/lib/db/schema";
+import { googleAccessTokenRequestBody } from "@/lib/google-calendar-auth";
 
 async function getGoogleAccount(request: Request) {
   const session = await auth.api.getSession({ headers: request.headers });
@@ -27,7 +28,7 @@ function hasCalendarWriteScope(googleAccount: typeof account.$inferSelect): bool
 
 async function getAccessToken(headers: Headers, googleAccount: typeof account.$inferSelect) {
   const result = await auth.api.getAccessToken({
-    body: { providerId: "google", accountId: googleAccount.id },
+    body: googleAccessTokenRequestBody(googleAccount.id),
     headers,
   });
   if (!result?.accessToken) throw new Error("Google access expired. Reconnect your account.");
