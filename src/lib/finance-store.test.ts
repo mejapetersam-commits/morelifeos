@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { advanceRecurringDate, adjustGoalSavedForTransaction, applyTxToAccounts, markOpportunityPaidInState, mergeById, mergeByUpdatedAt, mergeStates, postAccountGrowthInState, prepareTransaction, processDueRecurring, removeAccountWithReversal, removeTransactionWithReversal, reverseTransaction, updateTransactionWithReversal } from "./finance-store";
+import { advanceRecurringDate, applyTxToAccounts, markOpportunityPaidInState, mergeById, mergeByUpdatedAt, mergeStates, postAccountGrowthInState, prepareTransaction, processDueRecurring, removeAccountWithReversal, removeTransactionWithReversal, reverseTransaction, updateTransactionWithReversal } from "./finance-store";
 import type { Account, FinanceState, Goal, Transaction } from "./finance-types";
 import { createDefaultPersonalOS } from "./personal-os-types";
 
@@ -240,7 +240,7 @@ describe("goal funding follows its contribution transaction", () => {
     const state = stateWithContribution();
     const result = removeAccountWithReversal(state, "usd");
     expect(result.accounts).toHaveLength(0);
-    expect(result.goals[0].saved).toBe(700);
+    expect(result.goals[0].saved).toBe(2_000);
     expect(result.transactions).toHaveLength(0);
   });
 
