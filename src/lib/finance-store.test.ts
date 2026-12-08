@@ -201,7 +201,7 @@ describe("goal funding follows its contribution transaction", () => {
     const state = makeState({
       profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } } },
       accounts: [{ id: "usd", name: "USD account", type: "bank", balance: 100, currency: "USD" }],
-      goals: [makeGoal({ id: "g1", saved: 2_000 })],
+      goals: [makeGoal({ id: "g1", saved: 3_300 })],
     });
     const transaction = prepareTransaction(state, {
       id: "goal-contribution",
@@ -224,7 +224,7 @@ describe("goal funding follows its contribution transaction", () => {
     const state = stateWithContribution();
     const result = removeTransactionWithReversal(state, "goal-contribution");
     expect(result.accounts[0].balance).toBe(100);
-    expect(result.goals[0].saved).toBe(700);
+    expect(result.goals[0].saved).toBe(2_000);
     expect(result.transactions).toHaveLength(0);
   });
 
@@ -232,7 +232,7 @@ describe("goal funding follows its contribution transaction", () => {
     const state = stateWithContribution();
     const result = updateTransactionWithReversal(state, "goal-contribution", { amount: 20 });
     expect(result.accounts[0].balance).toBe(80);
-    expect(result.goals[0].saved).toBe(3_300);
+    expect(result.goals[0].saved).toBe(4_600);
     expect(result.transactions[0].amount).toBe(20);
   });
 
