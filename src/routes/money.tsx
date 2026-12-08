@@ -123,6 +123,7 @@ function Money() {
     addDebt,
     updateDebt,
     removeDebt,
+    postDebtPayment,
   } = useFinance();
   const { data: personalData } = usePersonalOS();
   const timezone = personalData.calendar.timezone || "Africa/Nairobi";
@@ -592,6 +593,8 @@ function Money() {
           <TabsContent value="debts" className="mt-6">
             <DebtManagement
               debts={state.debts ?? []}
+              accounts={state.accounts.filter((account) => account.type !== "investment")}
+              onPay={postDebtPayment}
               profile={state.profile}
               legacyDebt={state.profile.debt}
               onSetLegacyDebt={(amount) => setProfile({ debt: amount })}
@@ -647,8 +650,10 @@ function FinancialPlanning({ state }: { state: FinanceState }) {
     </div>
   );
 }
-function DebtManagement({ debts, profile, legacyDebt, onSetLegacyDebt, onAdd, onUpdate, onRemove }: {
+function DebtManagement({ debts, accounts, onPay, profile, legacyDebt, onSetLegacyDebt, onAdd, onUpdate, onRemove }: {
   debts: Debt[];
+  accounts: { id: string; name: string; currency: string; balance: number }[];
+  onPay: (debtId: string, accountId: string, principalAmount: number, interestAmount: number, paymentId: string, paidAt?: string) => void;
   profile: Profile;
   legacyDebt: number;
   onSetLegacyDebt: (amount: number) => void;
@@ -699,7 +704,7 @@ function DebtManagement({ debts, profile, legacyDebt, onSetLegacyDebt, onAdd, on
             <div key={debt.id} className="rounded-xl border border-border bg-surface-elevated p-4">
               <div className="flex items-start justify-between gap-3">
                 <div><p className="font-semibold">{debt.name}</p><p className="text-xs text-muted-foreground">{debt.lender || debt.type.replace("_", " ")}</p></div>
-                <div className="flex gap-1"><EditDebtDialog debt={debt} onSave={(patch) => onUpdate(debt.id, patch)} /><DeleteDebtDialog debt={debt} onDelete={() => onRemove(debt.id)} /></div>
+                <div className="flex gap-1"><DebtPaymentDialog debt={debt} accounts={accounts.filter((account) => account.currency === debt.currency)} onPay={onPay} /><EditDebtDialog debt={debt} onSave={(patch) => onUpdate(debt.id, patch)} /><DeleteDebtDialog debt={debt} onDelete={() => onRemove(debt.id)} /></div>
               </div>
               <p className="mt-4 font-display text-xl font-semibold num">{formatMoney(debt.balance, debt.currency)}</p>
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"><span>{debt.annualInterestRate}% APR</span><span>Minimum {formatMoney(debt.minimumPayment, debt.currency)}/mo</span>{debt.dueDay ? <span>Due day {debt.dueDay}</span> : null}</div>
@@ -719,10 +724,50 @@ function DebtManagement({ debts, profile, legacyDebt, onSetLegacyDebt, onAdd, on
           <div className="mt-4 max-w-xs space-y-1.5"><Label htmlFor="debt-extra-payment">Extra monthly payment ({profile.currency})</Label><Input id="debt-extra-payment" type="number" min="0" value={extraPayment} onChange={(event) => setExtraPayment(event.target.value)} /></div>
           {plan.missingFxCurrencies.length > 0 ? <p className="mt-4 text-sm text-coral">Add exchange rates for {plan.missingFxCurrencies.join(", ")} before this plan can include every debt.</p> : plan.monthsToPayoff === null ? <p className="mt-4 text-sm text-coral">Current minimums and extra payment do not reduce the balances. Increase the payment or review the interest rates.</p> : <div className="mt-5 grid gap-3 sm:grid-cols-3"><div><p className="text-xs text-muted-foreground">Estimated payoff</p><p className="mt-1 font-display text-xl font-semibold">{plan.monthsToPayoff === 0 ? "Already clear" : `${plan.monthsToPayoff} months`}</p></div><div><p className="text-xs text-muted-foreground">Projected interest</p><p className="mt-1 font-display text-xl font-semibold num">{formatMoney(plan.totalInterest, profile.currency)}</p></div><div><p className="text-xs text-muted-foreground">Total paid</p><p className="mt-1 font-display text-xl font-semibold num">{formatMoney(plan.totalPaid, profile.currency)}</p></div></div>}
           {plan.schedule.length > 0 && <div className="mt-5 overflow-x-auto"><table className="w-full text-left text-xs"><thead className="text-muted-foreground"><tr><th className="py-2">Month</th><th className="py-2 text-right">Payment</th><th className="py-2 text-right">Interest</th><th className="py-2 text-right">Remaining</th></tr></thead><tbody>{plan.schedule.slice(0, 6).map((row) => <tr key={row.month} className="border-t border-border/60"><td className="py-2">{row.month}</td><td className="py-2 text-right num">{formatMoney(row.paid, profile.currency)}</td><td className="py-2 text-right num">{formatMoney(row.interest, profile.currency)}</td><td className="py-2 text-right num">{formatMoney(row.remaining, profile.currency)}</td></tr>)}</tbody></table></div>}
-          <p className="mt-4 text-xs text-muted-foreground">Projection only. Balances and minimum payments are manually maintained; update each balance after making repayments. Interest is estimated monthly and excludes fees or rate changes.</p>
+          <p className="mt-4 text-xs text-muted-foreground">Projection only. Record actual payments with Repay to debit cash, reduce principal, and expense only the interest portion. Repayments require a cash account in the debt's currency; interest and fees are entered separately.</p>
         </div>
       )}
     </div>
+  );
+}
+
+function DebtPaymentDialog({ debt, accounts, onPay }: {
+  debt: Debt;
+  accounts: { id: string; name: string; currency: string; balance: number }[];
+  onPay: (debtId: string, accountId: string, principalAmount: number, interestAmount: number, paymentId: string, paidAt?: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const [principal, setPrincipal] = useState("");
+  const [interest, setInterest] = useState("0");
+  const account = accounts.find((item) => item.id === accountId);
+  const principalAmount = Number(principal);
+  const interestAmount = Number(interest);
+  const total = principalAmount + interestAmount;
+  const valid = !!account && Number.isFinite(principalAmount) && principalAmount > 0 &&
+    principalAmount <= debt.balance && Number.isFinite(interestAmount) && interestAmount >= 0 &&
+    total <= account.balance;
+  const submit = () => {
+    if (!valid || !account) return;
+    const paymentId = `${debt.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    onPay(debt.id, account.id, principalAmount, interestAmount, paymentId, new Date().toISOString());
+    setPrincipal(""); setInterest("0"); setOpen(false);
+  };
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild><Button size="sm" variant="outline" disabled={debt.balance <= 0}>Repay</Button></DialogTrigger>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Record repayment — {debt.name}</DialogTitle></DialogHeader>
+        <p className="text-xs text-muted-foreground">Choose an account in {debt.currency}. Principal reduces the debt; interest is recorded as an expense.</p>
+        {accounts.length === 0 ? <p className="text-sm text-coral">No cash account in {debt.currency}. Add or use an account in the same currency to record this payment.</p> : <>
+          <div className="space-y-1.5"><Label>Pay from</Label><Select value={accountId} onValueChange={setAccountId}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{accounts.map((item) => <SelectItem key={item.id} value={item.id}>{item.name} · {formatMoney(item.balance, item.currency)}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-1.5"><Label>Principal ({debt.currency})</Label><Input type="number" min="0.01" step="any" value={principal} onChange={(event) => setPrincipal(event.target.value)} /></div>
+          <div className="space-y-1.5"><Label>Interest / fees ({debt.currency})</Label><Input type="number" min="0" step="any" value={interest} onChange={(event) => setInterest(event.target.value)} /></div>
+          <div className="rounded-lg bg-surface p-3 text-sm"><div className="flex justify-between"><span>Total cash outflow</span><strong>{formatMoney(Number.isFinite(total) ? total : 0, debt.currency)}</strong></div><div className="mt-1 flex justify-between text-muted-foreground"><span>Remaining principal</span><span>{formatMoney(Math.max(0, debt.balance - (Number.isFinite(principalAmount) ? principalAmount : 0)), debt.currency)}</span></div></div>
+          <Button onClick={submit} disabled={!valid} className="w-full">Post repayment</Button>
+        </>}
+      </DialogContent>
+    </Dialog>
   );
 }
 
