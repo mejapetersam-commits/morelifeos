@@ -423,33 +423,38 @@ function Plan() {
       toast.error("Set a due date before saving this calendar event.");
       return;
     }
-    const zone = link.timeZone || timezone;
-    let start: { dateTime?: string; date?: string; timeZone?: string };
-    let end: { dateTime?: string; date?: string; timeZone?: string };
+
+    let start: { dateTime?: string; date?: string; timeZone?: string } | undefined;
+    let end: { dateTime?: string; date?: string; timeZone?: string } | undefined;
     if (link.allDay) {
       const originalStart = link.start ?? task.dueDate;
       const originalEnd = link.end ?? addDaysToDateKey(originalStart, 1);
-      const dayOffset = Math.max(1, Math.round(
-        (Date.parse(`${originalEnd}T00:00:00Z`) - Date.parse(`${originalStart}T00:00:00Z`)) / 86400000,
-      ));
-      start = { date: task.dueDate };
-      end = { date: addDaysToDateKey(task.dueDate, dayOffset) };
+      if (task.dueDate !== originalStart) {
+        const dayOffset = Math.max(1, Math.round(
+          (Date.parse(`${originalEnd}T00:00:00Z`) - Date.parse(`${originalStart}T00:00:00Z`)) / 86400000,
+        ));
+        start = { date: task.dueDate };
+        end = { date: addDaysToDateKey(task.dueDate, dayOffset) };
+      }
     } else {
-      const originalStart = toLocalInput(link.start, zone);
-      const originalEnd = toLocalInput(link.end, zone);
+      const originalStart = toLocalInput(link.start, timezone);
+      const originalEnd = toLocalInput(link.end, timezone);
       if (!originalStart || !originalEnd) {
         toast.error("This event's time could not be interpreted. Refresh Calendar and try again.");
         return;
       }
-      const startTime = originalStart.split("T")[1];
-      const endTime = originalEnd.split("T")[1];
-      const originalStartDate = originalStart.slice(0, 10);
-      const originalEndDate = originalEnd.slice(0, 10);
-      const dayOffset = Math.round((Date.parse(`${originalEndDate}T00:00:00Z`) - Date.parse(`${originalStartDate}T00:00:00Z`)) / 86400000);
-      const endDate = addDaysToDateKey(task.dueDate, dayOffset);
-      start = { dateTime: fromZonedInput(`${task.dueDate}T${startTime}`, zone), timeZone: zone };
-      end = { dateTime: fromZonedInput(`${endDate}T${endTime}`, zone), timeZone: zone };
+      const originalDueDate = originalStart.slice(0, 10);
+      if (task.dueDate !== originalDueDate) {
+        const startTime = originalStart.split("T")[1];
+        const endTime = originalEnd.split("T")[1];
+        const originalEndDate = originalEnd.slice(0, 10);
+        const dayOffset = Math.round((Date.parse(`${originalEndDate}T00:00:00Z`) - Date.parse(`${originalDueDate}T00:00:00Z`)) / 86400000);
+        const endDate = addDaysToDateKey(task.dueDate, dayOffset);
+        start = { dateTime: fromZonedInput(`${task.dueDate}T${startTime}`, timezone), timeZone: timezone };
+        end = { dateTime: fromZonedInput(`${endDate}T${endTime}`, timezone), timeZone: timezone };
+      }
     }
+
     try {
       const response = await fetch("/api/google-calendar", {
         method: "PATCH",
@@ -459,8 +464,7 @@ function Plan() {
           eventId: link.eventId,
           summary: task.title.trim(),
           description: task.description ?? "",
-          start,
-          end,
+          ...(start && end ? { start, end } : {}),
         }),
       });
       if (!response.ok) throw new Error((await response.text()) || "Could not update Google Calendar.");
@@ -472,8 +476,11 @@ function Plan() {
           calendarEvent: {
             ...link,
             etag: payload.event?.etag ?? link.etag,
-            start: payload.event?.start?.dateTime ?? payload.event?.start?.date ?? (start.dateTime ?? start.date),
-            end: payload.event?.end?.dateTime ?? payload.event?.end?.date ?? (end.dateTime ?? end.date),
+            ...(start && end ? {
+              start: payload.event?.start?.dateTime ?? payload.event?.start?.date ?? (start.dateTime ?? start.date),
+              end: payload.event?.end?.dateTime ?? payload.event?.end?.date ?? (end.dateTime ?? end.date),
+              timeZone: timezone,
+            } : {}),
           },
         } : item),
       }));
