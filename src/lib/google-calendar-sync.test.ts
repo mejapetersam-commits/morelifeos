@@ -48,6 +48,16 @@ describe("Google Calendar task mapping", () => {
     });
   });
 
+  it("derives timed task dates in the configured system timezone", () => {
+    const task = googleEventToTask({
+      id: "timezone-boundary",
+      start: { dateTime: "2026-12-08T23:00:00-05:00", timeZone: "America/New_York" },
+      end: { dateTime: "2026-12-09T00:00:00-05:00", timeZone: "America/New_York" },
+    }, "primary", "Africa/Nairobi");
+    expect(task?.dueDate).toBe("2026-12-09");
+    expect(task?.calendarEvent.timeZone).toBe("America/New_York");
+  });
+
   it("preserves local task completion when Google event details refresh", () => {
     const existing = {
       ...(googleEventToTask(event, "primary", "Africa/Nairobi") as PlanTask),
