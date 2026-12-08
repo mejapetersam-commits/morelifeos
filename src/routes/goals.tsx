@@ -184,7 +184,7 @@ function AddContribution({
           value={v}
           onChange={(e) => setV(e.target.value)}
         />
-        <Button onClick={submit} disabled={!canConvert} className="bg-sage text-sage-foreground hover:bg-sage/90 shrink-0">
+        <Button onClick={submit} disabled={!canConvert || !isValidAmount(v)} className="bg-sage text-sage-foreground hover:bg-sage/90 shrink-0">
           Add
         </Button>
       </div>
@@ -324,7 +324,7 @@ function EditGoalDialog({
   };
 
   const submit = () => {
-    if (!name.trim() || !Number(target)) return;
+    if (!name.trim() || !isValidAmount(target)) return;
     onSave({
       name: name.trim(),
       target: parseAmount(target),
