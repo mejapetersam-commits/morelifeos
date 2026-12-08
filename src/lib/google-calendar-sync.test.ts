@@ -82,6 +82,22 @@ describe("Google Calendar task mapping", () => {
     expect(twice[0].id).toBe(once[0].id);
   });
 
+  it("keeps matching event IDs from different calendars separate and preserves manual tasks", () => {
+    const manual: PlanTask = {
+      id: "manual-1",
+      title: "Manual task",
+      dueDate: "2026-12-08",
+      priority: "High",
+      done: false,
+    };
+    const primary = mergeGoogleEventsIntoTasks([manual], [event], "primary", "Africa/Nairobi");
+    const secondary = mergeGoogleEventsIntoTasks(primary, [event], "secondary", "Africa/Nairobi");
+    expect(secondary).toHaveLength(3);
+    expect(secondary.find((task) => task.id === manual.id)).toEqual(manual);
+    expect(secondary.some((task) => task.id === "google-calendar:primary:evt-1")).toBe(true);
+    expect(secondary.some((task) => task.id === "google-calendar:secondary:evt-1")).toBe(true);
+  });
+
   it("marks an existing task cancelled when Google reports a deleted event", () => {
     const existing = googleEventToTask(event, "primary", "Africa/Nairobi") as PlanTask;
     const cancelled = googleEventToTask({
