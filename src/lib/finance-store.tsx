@@ -199,6 +199,8 @@ interface Ctx {
   addDebt: (debt: Omit<Debt, "id" | "createdAt" | "updatedAt">) => void;
   updateDebt: (id: string, patch: Partial<Debt>) => void;
   removeDebt: (id: string) => void;
+  /** Posts a cash-backed debt repayment; account and debt must use the same currency. */
+  postDebtPayment: (debtId: string, accountId: string, principalAmount: number, interestAmount: number, paymentId: string, paidAt?: string) => void;
   /** Assigns (does NOT move) money from an account to a goal. amount <= 0 removes the allocation. Rejects over-allocation. */
   setAllocation: (goalId: string, accountId: string, amount: number) => void;
   removeAllocation: (id: string) => void;
@@ -567,6 +569,54 @@ export function adjustGoalSavedForTransaction(
 }
 
 /** Update a transaction while reversing and reapplying any linked goal funding. */
+function adjustDebtForTransaction(state: FinanceState, debts: Debt[], transaction: Transaction, direction: 1 | -1): Debt[] {
+  const payment = transaction.debtPayment;
+  if (!payment) return debts;
+  return debts.map((debt) => debt.id === payment.debtId
+    ? { ...debt, balance: Math.max(0, debt.balance - direction * payment.principalAmount), updatedAt: new Date().toISOString() }
+    : debt);
+}
+
+/** Post a debt repayment once. Principal reduces the liability; interest is the only expense. */
+export function postDebtPaymentInState(
+  state: FinanceState,
+  debtId: string,
+  accountId: string,
+  principalAmount: number,
+  interestAmount: number,
+  paymentId: string,
+  paidAt = new Date().toISOString(),
+): FinanceState {
+  const debt = (state.debts ?? []).find((item) => item.id === debtId);
+  const account = state.accounts.find((item) => item.id === accountId);
+  const total = principalAmount + interestAmount;
+  const transactionId = `debt-payment-${paymentId}`;
+  if (!debt || !account || !paymentId || state.transactions.some((item) => item.id === transactionId) ||
+    state.deletedRecords?.transactions?.includes(transactionId) ||
+    account.currency !== debt.currency ||
+    !Number.isFinite(principalAmount) || principalAmount <= 0 || principalAmount > debt.balance ||
+    !Number.isFinite(interestAmount) || interestAmount < 0 || !Number.isFinite(total) || total <= 0 ||
+    account.balance < total) return state;
+  const transaction: Transaction = {
+    id: transactionId,
+    type: "expense",
+    amount: total,
+    category: "Debt",
+    accountId,
+    date: paidAt,
+    description: `Repayment — ${debt.name}`,
+    debtPayment: { debtId, principalAmount, interestAmount },
+  };
+  const prepared = prepareTransaction(state, transaction);
+  if (!prepared) return state;
+  return {
+    ...state,
+    accounts: applyTxToAccounts(state.accounts, prepared),
+    debts: adjustDebtForTransaction(state, state.debts ?? [], prepared, 1),
+    transactions: [prepared, ...state.transactions],
+  };
+}
+
 export function updateTransactionWithReversal(
   state: FinanceState,
   id: string,
@@ -576,7 +626,8 @@ export function updateTransactionWithReversal(
   if (!old) return state;
   const accountsAfterReversal = applyTxToAccounts(state.accounts, reverseTransaction(old));
   const goalsAfterReversal = adjustGoalSavedForTransaction(state, state.goals, old, -1);
-  const stateAfterReversal = { ...state, accounts: accountsAfterReversal };
+  const debtsAfterReversal = adjustDebtForTransaction(state, state.debts ?? [], old, -1);
+  const stateAfterReversal = { ...state, accounts: accountsAfterReversal, debts: debtsAfterReversal };
   const updated = prepareTransaction(stateAfterReversal, { ...old, ...patch });
   if (!updated) return state;
   const goals = adjustGoalSavedForTransaction(stateAfterReversal, goalsAfterReversal, updated, 1);
@@ -584,6 +635,7 @@ export function updateTransactionWithReversal(
     ...state,
     accounts: applyTxToAccounts(accountsAfterReversal, updated),
     goals,
+    debts: adjustDebtForTransaction(stateAfterReversal, debtsAfterReversal, updated, 1),
     transactions: state.transactions.map((transaction) => transaction.id === id ? updated : transaction),
   };
 }
@@ -593,10 +645,12 @@ export function removeTransactionWithReversal(state: FinanceState, id: string): 
   const transaction = state.transactions.find((item) => item.id === id);
   if (!transaction) return state;
   const goals = adjustGoalSavedForTransaction(state, state.goals, transaction, -1);
+  const debts = adjustDebtForTransaction(state, state.debts ?? [], transaction, -1);
   return addDeletionMarkers({
     ...state,
     accounts: applyTxToAccounts(state.accounts, reverseTransaction(transaction)),
     goals,
+    debts,
     transactions: state.transactions.filter((item) => item.id !== id),
   }, { transactions: [id] });
 }
@@ -611,15 +665,18 @@ export function removeAccountWithReversal(state: FinanceState, accountId: string
   );
   let accounts = state.accounts;
   let goals = state.goals;
+  let debts = state.debts ?? [];
   for (const transaction of affected) {
     accounts = applyTxToAccounts(accounts, reverseTransaction(transaction));
     goals = adjustGoalSavedForTransaction(state, goals, transaction, -1);
+    debts = adjustDebtForTransaction(state, debts, transaction, -1);
   }
   const allocations = state.allocations.filter((allocation) => allocation.accountId === accountId).map((allocation) => allocation.id);
   const next: FinanceState = {
     ...state,
     accounts: accounts.filter((account) => account.id !== accountId),
     goals,
+    debts,
     transactions: state.transactions.filter(
       (transaction) => transaction.accountId !== accountId && transaction.toAccountId !== accountId,
     ),
@@ -1388,6 +1445,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         })),
       removeDebt: (id) =>
         setState((s) => addDeletionMarkers({ ...s, debts: (s.debts ?? []).filter((debt) => debt.id !== id) }, { debts: [id] })),
+      postDebtPayment: (debtId, accountId, principalAmount, interestAmount, paymentId, paidAt) =>
+        setState((s) => postDebtPaymentInState(s, debtId, accountId, principalAmount, interestAmount, paymentId, paidAt)),
       resetFinancialData: () =>
         setState((s) => {
           const retainedGoals = s.goals.filter((goal) => goal.kind === "personal");
