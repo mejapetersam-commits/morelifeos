@@ -613,7 +613,8 @@ export function calculateDebtPayoffPlan(
   startDate = new Date(),
 ): DebtPayoffPlan {
   const missingFx = new Set<string>();
-  const balances = debts.map((debt) => {
+  // Cleared liabilities do not need FX conversion and must not block a payoff plan.
+  const balances = debts.filter((debt) => Number.isFinite(debt.balance) && debt.balance > 0).map((debt) => {
     const balance = convertToBase(debt.balance, debt.currency, profile);
     const minimum = convertToBase(debt.minimumPayment, debt.currency, profile);
     if (balance === null || minimum === null) missingFx.add(debt.currency);
