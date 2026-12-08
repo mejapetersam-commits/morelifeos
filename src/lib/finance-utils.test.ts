@@ -156,6 +156,19 @@ describe("computeMetrics", () => {
     expect(metrics.missingFxCurrencies).toEqual(["USD"]);
   });
 
+  it("does not flag missing FX for zero-balance foreign accounts or debts", () => {
+    const state = makeState({
+      accounts: [makeAccount({ id: "empty-usd", balance: 0, currency: "USD" })],
+      debts: [
+        { id: "cleared-usd", name: "Cleared loan", type: "loan", balance: 0, currency: "USD", annualInterestRate: 12, minimumPayment: 0, createdAt: "", updatedAt: "" },
+      ],
+    });
+    const metrics = computeMetrics(state);
+    expect(metrics.availableCash).toBe(0);
+    expect(metrics.totalDebt).toBe(0);
+    expect(metrics.missingFxCurrencies).toEqual([]);
+  });
+
   it("subtracts profile debt from net worth", () => {
     const state = makeState({
       accounts: [makeAccount({ balance: 10_000 })],
@@ -967,6 +980,16 @@ describe("computeInvestmentSummary", () => {
     expect(summary.totalInvested).toBe(23_000);
     expect(summary.weightedAvgReturn).toBeCloseTo((10_000 * 10 + 13_000 * 20) / 23_000, 5);
     expect(summary.missingFxCurrencies).toEqual([]);
+  });
+
+  it("does not require FX for a zero-balance foreign investment account", () => {
+    const state = makeState({
+      accounts: [makeAccount({ id: "empty-usd-investment", type: "investment", balance: 0, currency: "USD", expectedAnnualReturn: 10 })],
+    });
+    const summary = computeInvestmentSummary(state);
+    expect(summary.totalInvested).toBe(0);
+    expect(summary.missingFxCurrencies).toEqual([]);
+    expect(summary.projected.every((point) => point.value === 0)).toBe(true);
   });
 
   it("returns a zero weighted average return when there are no investment accounts", () => {
