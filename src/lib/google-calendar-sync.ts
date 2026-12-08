@@ -43,6 +43,17 @@ function dateKey(value: GoogleCalendarEvent["start"], timezone: string): string 
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+export function googleEventListQuery(cursor: { pageToken?: string; syncToken?: string } = {}): string {
+  const params = new URLSearchParams({
+    maxResults: "2500",
+    singleEvents: "true",
+    showDeleted: "true",
+  });
+  if (cursor.syncToken) params.set("syncToken", cursor.syncToken);
+  if (cursor.pageToken) params.set("pageToken", cursor.pageToken);
+  return params.toString();
+}
+
 export function calendarTaskId(calendarId: string, eventId: string): string {
   return `google-calendar:${calendarId}:${eventId}`;
 }
