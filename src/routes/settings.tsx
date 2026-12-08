@@ -280,7 +280,10 @@ function GoogleServicesSection() {
     try {
       const result = await authClient.linkSocial({
         provider: "google",
-        scopes: ["https://www.googleapis.com/auth/calendar.events.owned"],
+        scopes: [
+          "https://www.googleapis.com/auth/calendar.events",
+          "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+        ],
         callbackURL: "/settings?google=connected",
         errorCallbackURL: "/settings?google=error",
       });
@@ -322,7 +325,7 @@ function GoogleServicesSection() {
             </span>
           </div>
           <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-            Read your events, create new ones, update details and reschedule from your Plan workspace.
+            Read and sync events across your accessible calendars, and create, update or delete events from Plan.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {status.error ? (
@@ -347,7 +350,7 @@ function GoogleServicesSection() {
           </div>
           {status.error && <p className="mt-3 text-[11px] text-coral">{status.error}</p>}
           {!status.error && !status.configured && <p className="mt-3 text-[11px] text-muted-foreground">Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel before connecting.</p>}
-          {status.connected && !status.calendarAccess && <p className="mt-3 text-[11px] text-muted-foreground">Your Google account is linked, but MoreLifeOS does not yet have permission to read and write calendar events. Grant access to continue.</p>}
+          {status.connected && !status.calendarAccess && <p className="mt-3 text-[11px] text-muted-foreground">Your Google account is linked, but the new all-calendar permissions are not granted. Reconnect and approve the updated access to continue.</p>}
         </div>
 
         <div className="rounded-2xl border border-border/70 bg-background/55 p-4 opacity-80">
