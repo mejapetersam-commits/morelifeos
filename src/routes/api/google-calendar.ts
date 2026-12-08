@@ -228,6 +228,9 @@ export const Route = createFileRoute("/api/google-calendar")({
         const url = new URL(request.url);
         const calendarId = url.searchParams.get("calendarId");
         const eventId = url.searchParams.get("eventId");
+        if (Boolean(calendarId) !== Boolean(eventId)) {
+          return new Response("Calendar ID and event ID must be supplied together.", { status: 400 });
+        }
         try {
           if (calendarId && eventId) {
             if (!hasCalendarScopes(result.googleAccount)) return new Response("Reconnect Google Calendar with event access.", { status: 403 });
