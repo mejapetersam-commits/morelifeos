@@ -114,7 +114,7 @@ describe("finance data API", () => {
 
     expect(response.status).toBe(200);
     expect(payload.ok).toBe(true);
-    expect(new Date(payload.revision).getTime()).toBe(initialRevision.getTime() + 1);
+    expect(payload.revision).toBe("2026-12-08T10:00:00.000Z");
     expect(records.get("alice")?.data).toEqual({ version: 2 });
   });
 
