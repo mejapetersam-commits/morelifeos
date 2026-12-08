@@ -221,6 +221,7 @@ export function computeMetrics(state: FinanceState): FinanceMetrics {
     totalAssets,
     totalDebt,
     availableCash,
+    goalAssets,
     monthIncome,
     monthExpenses,
     savingsRate,
