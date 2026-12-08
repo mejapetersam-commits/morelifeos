@@ -4,13 +4,8 @@ import { and, eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { account } from "@/lib/db/schema";
-import { googleAccessTokenRequestBody } from "@/lib/google-calendar-auth";
+import { googleAccessTokenRequestBody, hasGoogleCalendarScopes, GOOGLE_CALENDAR_REQUIRED_SCOPES } from "@/lib/google-calendar-auth";
 import { googleEventListQuery } from "@/lib/google-calendar-sync";
-
-const REQUIRED_SCOPES = [
-  "https://www.googleapis.com/auth/calendar.events",
-  "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
-];
 
 type CalendarEventDate = { dateTime?: string; date?: string; timeZone?: string };
 
@@ -29,11 +24,6 @@ async function getGoogleAccount(request: Request) {
     .where(and(eq(account.userId, session.user.id), eq(account.providerId, "google")))
     .limit(1);
   return { userId: session.user.id, googleAccount } as const;
-}
-
-function hasCalendarScopes(googleAccount: typeof account.$inferSelect): boolean {
-  const scopes = new Set((googleAccount.scope ?? "").split(/[\s,]+/).filter(Boolean));
-  return REQUIRED_SCOPES.every((scope) => scopes.has(scope));
 }
 
 async function getAccessToken(headers: Headers, googleAccount: typeof account.$inferSelect) {
@@ -87,12 +77,12 @@ export const Route = createFileRoute("/api/google-calendar")({
         if (!result.googleAccount) {
           return Response.json({ configured: true, connected: false, calendarAccess: false });
         }
-        if (!hasCalendarScopes(result.googleAccount)) {
+        if (!hasGoogleCalendarScopes(result.googleAccount.scope)) {
           return Response.json({
             configured: true,
             connected: true,
             calendarAccess: false,
-            requiredScopes: REQUIRED_SCOPES,
+            requiredScopes: GOOGLE_CALENDAR_REQUIRED_SCOPES,
           });
         }
         try {
@@ -119,7 +109,7 @@ export const Route = createFileRoute("/api/google-calendar")({
         const result = await getGoogleAccount(request);
         if ("response" in result) return result.response;
         if (!result.googleAccount) return new Response("Google Calendar is not connected.", { status: 409 });
-        if (!hasCalendarScopes(result.googleAccount)) {
+        if (!hasGoogleCalendarScopes(result.googleAccount.scope)) {
           return new Response("Reconnect Google Calendar and grant access to all calendars and their events.", { status: 403 });
         }
 
