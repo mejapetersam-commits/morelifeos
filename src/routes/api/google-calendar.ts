@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db/client";
 import { account } from "@/lib/db/schema";
 import { googleAccessTokenRequestBody } from "@/lib/google-calendar-auth";
+import { googleEventListQuery } from "@/lib/google-calendar-sync";
 
 const REQUIRED_SCOPES = [
   "https://www.googleapis.com/auth/calendar.events",
@@ -142,15 +143,12 @@ export const Route = createFileRoute("/api/google-calendar")({
           const token = await getAccessToken(request.headers, result.googleAccount);
           if (body.action === "sync") {
             if (!body.calendarId?.trim()) return new Response("Calendar ID is required.", { status: 400 });
-            const params = new URLSearchParams({
-              maxResults: "2500",
-              singleEvents: "true",
-              showDeleted: "true",
+            const params = googleEventListQuery({
+              ...(body.syncToken ? { syncToken: body.syncToken } : {}),
+              ...(body.pageToken ? { pageToken: body.pageToken } : {}),
             });
-            if (body.syncToken) params.set("syncToken", body.syncToken);
-            if (body.pageToken) params.set("pageToken", body.pageToken);
             const page = await googleRequest(
-              `/calendars/${encodeURIComponent(body.calendarId)}/events?${params.toString()}`,
+              `/calendars/${encodeURIComponent(body.calendarId)}/events?${params}`,
               token,
             ) as {
               items?: unknown[];
