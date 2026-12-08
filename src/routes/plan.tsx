@@ -285,7 +285,7 @@ function GoogleCalendarPanel({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 font-semibold"><CalendarDays className="h-4 w-4 text-emerald" /> Google Calendar to Plan</div>
-          <p className="mt-1 text-xs text-muted-foreground">Imports events from every selected calendar, including past events and recurring occurrences. Events become linked Plan tasks. Times use {timezone}.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Imports every event from selected calendars, including history and recurring occurrences. Past events are marked completed by their end time; future events remain open. Times use {timezone}.</p>
         </div>
         <div className="flex gap-2">
           <button onClick={() => void loadCalendars()} disabled={loading || syncing} className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold hover:bg-accent disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh</button>
