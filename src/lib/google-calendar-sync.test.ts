@@ -75,6 +75,18 @@ describe("Google Calendar task mapping", () => {
     expect(task?.calendarEvent.allDay).toBe(true);
   });
 
+  it("imports historical events as completed using their actual end date", () => {
+    const task = googleEventToTask({
+      id: "past-event",
+      summary: "Past appointment",
+      start: { dateTime: "2020-01-10T09:00:00+03:00", timeZone: "Africa/Nairobi" },
+      end: { dateTime: "2020-01-10T10:00:00+03:00", timeZone: "Africa/Nairobi" },
+    }, "primary", "Africa/Nairobi");
+    expect(task?.done).toBe(true);
+    expect(task?.status).toBe("completed");
+    expect(task?.completedAt).toBe("2020-01-10T10:00:00+03:00");
+  });
+
   it("does not duplicate events when the same page is synced twice", () => {
     const once = mergeGoogleEventsIntoTasks([], [event], "primary", "Africa/Nairobi");
     const twice = mergeGoogleEventsIntoTasks(once, [event], "primary", "Africa/Nairobi");
