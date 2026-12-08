@@ -275,14 +275,17 @@ export function reverseTransaction(transaction: Transaction): Transaction {
     toAmount: transaction.toAmount === undefined ? undefined : -transaction.toAmount,
   };
 }
-/** Advance a recurring rule's nextDate by one period. */
-function advance(rule: RecurringTransaction): string {
+/** Advance a recurring rule's nextDate by one period without month-end rollover. */
+export function advanceRecurringDate(rule: RecurringTransaction): string {
   const d = new Date(rule.nextDate);
   if (rule.frequency === "weekly") {
     d.setDate(d.getDate() + 7);
   } else {
-    d.setMonth(d.getMonth() + 1);
-    // Clamp to the anchor day so short months don't drift the schedule.
+    // Move to day 1 before changing months. Otherwise Jan 31 + one month
+    // overflows into March and silently skips February.
+    const nextMonth = d.getMonth() + 1;
+    d.setDate(1);
+    d.setMonth(nextMonth);
     d.setDate(Math.min(rule.anchor, daysInMonth(d.getFullYear(), d.getMonth())));
   }
   return d.toISOString();
