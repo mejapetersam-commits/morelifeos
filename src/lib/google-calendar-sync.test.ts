@@ -71,7 +71,7 @@ describe("Google Calendar task mapping", () => {
   it("marks an existing task cancelled when Google reports a deleted event", () => {
     const existing = googleEventToTask(event, "primary", "Africa/Nairobi") as PlanTask;
     const cancelled = googleEventToTask({
-      ...event,
+      id: "evt-1",
       status: "cancelled",
     }, "primary", "Africa/Nairobi", existing);
     expect(cancelled?.status).toBe("cancelled");
