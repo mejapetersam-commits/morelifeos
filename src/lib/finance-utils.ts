@@ -144,6 +144,7 @@ export interface FinanceMetrics {
 export function computeMetrics(state: FinanceState): FinanceMetrics {
   const missingFx = new Set<string>();
   const accountValue = (account: Account) => {
+    if (account.balance === 0) return 0;
     const value = convertToBase(account.balance, account.currency, state.profile);
     if (value === null) missingFx.add(account.currency);
     return value ?? 0;
@@ -158,6 +159,7 @@ export function computeMetrics(state: FinanceState): FinanceMetrics {
   // profile.investments is a legacy onboarding estimate; actual investment
   // accounts remain the source of truth to avoid double counting.
   const itemisedDebt = (state.debts ?? []).reduce((sum, debt) => {
+    if (debt.balance === 0) return sum;
     const value = convertToBase(debt.balance, debt.currency, state.profile);
     if (value === null) {
       missingFx.add(debt.currency);
@@ -551,6 +553,7 @@ export function computeInvestmentSummary(state: FinanceState): InvestmentSummary
   const accounts = state.accounts.filter((account) => account.type === "investment");
   const missingFx = new Set<string>();
   const converted = accounts.map((account) => {
+    if (account.balance === 0) return { account, baseValue: 0 };
     const value = convertToBase(account.balance, account.currency, state.profile);
     if (value === null) missingFx.add(account.currency);
     return { account, baseValue: value ?? 0 };
@@ -570,7 +573,7 @@ export function computeInvestmentSummary(state: FinanceState): InvestmentSummary
         years,
         item.account.compoundingFrequency,
       );
-      const convertedFuture = convertToBase(future, item.account.currency, state.profile);
+      const convertedFuture = future === 0 ? 0 : convertToBase(future, item.account.currency, state.profile);
       return sum + (convertedFuture ?? 0);
     }, 0),
   }));
