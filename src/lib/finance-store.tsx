@@ -568,17 +568,19 @@ export function markOpportunityPaidInState(
   state: FinanceState,
   opportunityId: string,
   accountId: string,
-  createId: () => string = uid,
   paidAt = new Date().toISOString(),
 ): FinanceState {
   const opportunity = state.opportunities.find((item) => item.id === opportunityId);
-  if (!opportunity || opportunity.status === "paid" || !Number.isFinite(opportunity.amount) || opportunity.amount <= 0) return state;
+  const paymentTransactionId = `opportunity-payment-${opportunityId}`;
+  if (!opportunity || opportunity.status === "paid" ||
+    state.transactions.some((transaction) => transaction.id === paymentTransactionId) ||
+    !Number.isFinite(opportunity.amount) || opportunity.amount <= 0) return state;
   const account = state.accounts.find((item) => item.id === accountId);
   if (!account) return state;
   const localAmount = convertFromBase(opportunity.amount, account.currency, state.profile);
   if (localAmount === null || !Number.isFinite(localAmount) || localAmount <= 0) return state;
   const rawTransaction: Transaction = {
-    id: createId(),
+    id: paymentTransactionId,
     type: "income",
     amount: localAmount,
     category: "Business",
