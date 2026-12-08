@@ -95,7 +95,7 @@ export function convertBetweenCurrencies(
   return fromRate === null || toRate === null ? null : (amount * fromRate) / toRate;
 }
 
-function transactionToBase(state: FinanceState, transaction: Transaction): number | null {
+export function transactionToBase(state: FinanceState, transaction: Transaction): number | null {
   const account = state.accounts.find((item) => item.id === transaction.accountId);
   const currency = account?.currency ?? state.profile.currency;
   const snapshotIsCurrent = transaction.exchangeRateBaseCurrency === state.profile.currency;
