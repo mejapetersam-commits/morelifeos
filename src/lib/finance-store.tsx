@@ -26,7 +26,7 @@ import type {
   Transaction,
 } from "./finance-types";
 import { pruneAllocations, validateAllocation } from "./allocations";
-import { computeMetrics, convertBetweenCurrencies, convertFromBase, convertToBase, exchangeRateToBase } from "./finance-utils";
+import { computeMetrics, convertBetweenCurrencies, convertFromBase, convertToBase, exchangeRateToBase, transactionToBase } from "./finance-utils";
 import { useSession } from "./auth-client";
 import { saveWithConflictRecovery } from "./sync-conflict-recovery";
 import { createDefaultPersonalOS, mergeLegacyPersonalOS, type GrowthItem, type PersonalOSData, type PlanTask } from "./personal-os-types";
@@ -544,6 +544,58 @@ function addDeletionMarkers(state: FinanceState, additions: Record<string, strin
   return { ...state, deletedRecords: mergeDeletionLedgers(state.deletedRecords, additions) };
 }
 
+/** Keep goal.saved aligned with its linked expense transaction. */
+export function adjustGoalSavedForTransaction(
+  state: FinanceState,
+  goals: Goal[],
+  transaction: Transaction,
+  direction: 1 | -1,
+): Goal[] {
+  if (transaction.type !== "expense" || !transaction.goalId) return goals;
+  const amount = transactionToBase(state, transaction);
+  if (amount === null) return goals;
+  return goals.map((goal) =>
+    goal.id === transaction.goalId
+      ? { ...goal, saved: Math.max(0, goal.saved + direction * amount) }
+      : goal,
+  );
+}
+
+/** Update a transaction while reversing and reapplying any linked goal funding. */
+export function updateTransactionWithReversal(
+  state: FinanceState,
+  id: string,
+  patch: Partial<Omit<Transaction, "id">>,
+): FinanceState {
+  const old = state.transactions.find((transaction) => transaction.id === id);
+  if (!old) return state;
+  const accountsAfterReversal = applyTxToAccounts(state.accounts, reverseTransaction(old));
+  const goalsAfterReversal = adjustGoalSavedForTransaction(state, state.goals, old, -1);
+  const stateAfterReversal = { ...state, accounts: accountsAfterReversal };
+  const updated = prepareTransaction(stateAfterReversal, { ...old, ...patch });
+  if (!updated) return state;
+  const goals = adjustGoalSavedForTransaction(stateAfterReversal, goalsAfterReversal, updated, 1);
+  return {
+    ...state,
+    accounts: applyTxToAccounts(accountsAfterReversal, updated),
+    goals,
+    transactions: state.transactions.map((transaction) => transaction.id === id ? updated : transaction),
+  };
+}
+
+/** Remove a transaction and reverse both its account effect and any goal funding. */
+export function removeTransactionWithReversal(state: FinanceState, id: string): FinanceState {
+  const transaction = state.transactions.find((item) => item.id === id);
+  if (!transaction) return state;
+  const goals = adjustGoalSavedForTransaction(state, state.goals, transaction, -1);
+  return addDeletionMarkers({
+    ...state,
+    accounts: applyTxToAccounts(state.accounts, reverseTransaction(transaction)),
+    goals,
+    transactions: state.transactions.filter((item) => item.id !== id),
+  }, { transactions: [id] });
+}
+
 /**
  * Removes an account and reverses every transaction touching it before
  * deletion, so surviving accounts retain correct balances.
@@ -553,13 +605,16 @@ export function removeAccountWithReversal(state: FinanceState, accountId: string
     (transaction) => transaction.accountId === accountId || transaction.toAccountId === accountId,
   );
   let accounts = state.accounts;
+  let goals = state.goals;
   for (const transaction of affected) {
     accounts = applyTxToAccounts(accounts, reverseTransaction(transaction));
+    goals = adjustGoalSavedForTransaction(state, goals, transaction, -1);
   }
   const allocations = state.allocations.filter((allocation) => allocation.accountId === accountId).map((allocation) => allocation.id);
   const next: FinanceState = {
     ...state,
     accounts: accounts.filter((account) => account.id !== accountId),
+    goals,
     transactions: state.transactions.filter(
       (transaction) => transaction.accountId !== accountId && transaction.toAccountId !== accountId,
     ),
@@ -1029,33 +1084,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           };
         }),
       updateTransaction: (id, patch) =>
-        setState((s) => {
-          const old = s.transactions.find((t) => t.id === id);
-          if (!old) return s;
-          const reversed = reverseTransaction(old);
-          const accountsAfterReversal = applyTxToAccounts(s.accounts, reversed);
-          const updated = prepareTransaction({ ...s, accounts: accountsAfterReversal }, { ...old, ...patch });
-          if (!updated) return s;
-          const accounts = applyTxToAccounts(accountsAfterReversal, updated);
-          return {
-            ...s,
-            accounts,
-            transactions: s.transactions.map((t) => (t.id === id ? updated : t)),
-          };
-        }),
+        setState((s) => updateTransactionWithReversal(s, id, patch)),
       postAccountGrowth: (accountId, amount, expectedRateUpdatedAt) =>
         setState((s) => postAccountGrowthInState(s, accountId, amount, expectedRateUpdatedAt)),
       removeTransaction: (id) =>
-        setState((s) => {
-          const tx = s.transactions.find((t) => t.id === id);
-          if (!tx) return s;
-          const reversed = reverseTransaction(tx);
-          return addDeletionMarkers({
-            ...s,
-            accounts: applyTxToAccounts(s.accounts, reversed),
-            transactions: s.transactions.filter((t) => t.id !== id),
-          }, { transactions: [id] });
-        }),
+        setState((s) => removeTransactionWithReversal(s, id)),
       addGoal: (g) =>
         setState((s) => {
           const now = new Date().toISOString();
