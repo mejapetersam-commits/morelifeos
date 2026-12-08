@@ -702,10 +702,11 @@ function Plan() {
                 <div className="flex items-center gap-2">
                   <input aria-label={`Complete ${task.title}`} type="checkbox" checked={task.done} onChange={(e) => toggleTask(task, e.target.checked)} />
                   {task.source === "google_calendar" && <span className="shrink-0 rounded-md bg-emerald/10 px-1.5 py-1 text-[9px] font-semibold text-emerald">Calendar</span>}
-                  <input aria-label="Edit task title" className={`min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none ${task.done ? "text-muted-foreground line-through" : ""}`} value={task.title} onChange={(e) => patchTask(task.id, { title: e.target.value })} />
+                  <input aria-label="Edit task title" disabled={task.source === "google_calendar" && !canWriteCalendarTask(task)} className={`min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none disabled:opacity-70 ${task.done ? "text-muted-foreground line-through" : ""}`} value={task.title} onChange={(e) => patchTask(task.id, { title: e.target.value })} />
                   <button aria-label={`Delete ${task.title}`} onClick={() => void deleteTask(task)} className="text-muted-foreground hover:text-coral"><Trash2 className="h-4 w-4" /></button>
                 </div>
                 {task.description !== undefined && <textarea aria-label={`Details for ${task.title}`} className="mt-2 min-h-10 w-full rounded-lg bg-surface px-2.5 py-2 text-xs outline-none" placeholder="Add details…" value={task.description} onChange={(e) => patchTask(task.id, { description: e.target.value })} />}
+                {task.source === "google_calendar" && !canWriteCalendarTask(task) && <div className="mt-2 text-[10px] text-muted-foreground">Read-only Google Calendar. Title and date are locked; notes and task completion stay local.</div>}
                 {task.calendarEvent && <div className="mt-2 text-[10px] text-muted-foreground">
                   {task.calendarEvent.allDay ? "All-day event" : task.calendarEvent.start && task.calendarEvent.end
                     ? `${new Date(task.calendarEvent.start).toLocaleTimeString(undefined, { timeZone: timezone, hour: "numeric", minute: "2-digit" })} – ${new Date(task.calendarEvent.end).toLocaleTimeString(undefined, { timeZone: timezone, hour: "numeric", minute: "2-digit" })}`
@@ -713,7 +714,7 @@ function Plan() {
                   {" · "}{data.calendar.sync?.calendars.find((calendar) => calendar.id === task.calendarEvent?.calendarId)?.summary ?? "Google Calendar"}
                 </div>}
                 <div className="mt-2 grid gap-2 sm:grid-cols-4">
-                  <input aria-label={`Due date for ${task.title}`} type="date" className="min-w-0 rounded-lg border border-input bg-surface px-2 py-2 text-xs" value={task.dueDate} onChange={(e) => patchTask(task.id, { dueDate: e.target.value })} />
+                  <input aria-label={`Due date for ${task.title}`} type="date" disabled={task.source === "google_calendar" && !canWriteCalendarTask(task)} className="min-w-0 rounded-lg border border-input bg-surface px-2 py-2 text-xs disabled:opacity-70" value={task.dueDate} onChange={(e) => patchTask(task.id, { dueDate: e.target.value })} />
                   <select aria-label={`Priority for ${task.title}`} className="rounded-lg border border-input bg-surface px-2 py-2 text-xs" value={task.priority} onChange={(e) => patchTask(task.id, { priority: e.target.value as PlanTask["priority"] })}><option>Low</option><option>Normal</option><option>High</option></select>
                   <select aria-label={`Status for ${task.title}`} className="min-w-0 rounded-lg border border-input bg-surface px-2 py-2 text-xs" value={task.status ?? (task.done ? "completed" : "open")} onChange={(e) => updateTaskStatus(task, e.target.value as NonNullable<PlanTask["status"]>)}>
                     <option value="open">Open</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option>
