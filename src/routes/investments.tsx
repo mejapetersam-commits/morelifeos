@@ -300,7 +300,7 @@ function InvestmentsPage() {
 
                     {accrued > 1 && (
                       <button
-                        onClick={() => postAccountGrowth(a.id, Math.round(accrued))}
+                        onClick={() => postAccountGrowth(a.id, Math.round(accrued), a.rateUpdatedAt)}
                         className="mt-3 w-full rounded-lg bg-sage/10 px-3 py-2 text-xs font-medium text-sage hover:bg-sage/20"
                       >
                         Post {formatMoney(accrued, a.currency)} accrued growth since last update
