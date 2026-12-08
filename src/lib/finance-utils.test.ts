@@ -96,6 +96,21 @@ function daysFromNow(n: number): string {
 // ─── computeMetrics ─────────────────────────────────────────────────────
 
 describe("computeMetrics", () => {
+  it("counts only debt interest as an expense while retaining the full cash outflow for net worth", () => {
+    const state = makeState({
+      accounts: [{ id: "cash", name: "Wallet", type: "bank", balance: 4_100, currency: "KSh" }],
+      debts: [{ id: "loan", name: "Loan", type: "loan", balance: 2_200, currency: "KSh", annualInterestRate: 12, minimumPayment: 500, createdAt: "", updatedAt: "" }],
+      transactions: [{
+        id: "debt-payment-p1", type: "expense", amount: 900, category: "Debt", accountId: "cash",
+        date: new Date().toISOString(), debtPayment: { debtId: "loan", principalAmount: 800, interestAmount: 100 },
+      }],
+    });
+    const metrics = computeMetrics(state);
+    expect(metrics.monthExpenses).toBe(100);
+    expect(metrics.totalAssets).toBe(4_100);
+    expect(metrics.totalDebt).toBe(2_200);
+    expect(metrics.netWorth).toBe(1_900);
+  });
   it("excludes investment accounts from availableCash but includes them in netWorth", () => {
     const state = makeState({
       accounts: [

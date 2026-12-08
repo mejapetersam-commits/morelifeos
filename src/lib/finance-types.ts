@@ -53,6 +53,8 @@ export interface Transaction {
   description?: string;
   /** For income transactions only — which income source this came from. */
   sourceId?: string;
+  /** Debt repayment split. amount is total cash paid; only interest is an expense. */
+  debtPayment?: { debtId: string; principalAmount: number; interestAmount: number };
   /**
    * True for the transaction representing an account's starting balance.
    * Excluded from income/spending analytics (it's not real cash flow —

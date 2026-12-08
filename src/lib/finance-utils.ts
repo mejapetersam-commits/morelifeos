@@ -105,6 +105,19 @@ export function transactionToBase(state: FinanceState, transaction: Transaction)
   return rate === null ? null : transaction.amount * rate;
 }
 
+/** The expense-recognised portion of a transaction; debt principal is a liability reduction, not an expense. */
+export function transactionExpenseToBase(state: FinanceState, transaction: Transaction): number | null {
+  if (transaction.type !== "expense") return 0;
+  const amount = transaction.debtPayment ? transaction.debtPayment.interestAmount : transaction.amount;
+  const account = state.accounts.find((item) => item.id === transaction.accountId);
+  const currency = account?.currency ?? state.profile.currency;
+  const snapshotIsCurrent = transaction.exchangeRateBaseCurrency === state.profile.currency;
+  const rate = snapshotIsCurrent && transaction.exchangeRateToBase && transaction.exchangeRateToBase > 0
+    ? transaction.exchangeRateToBase
+    : exchangeRateToBase(currency, state.profile);
+  return rate === null ? null : amount * rate;
+}
+
 export function formatMoney(amount: number, currency = "KSh") {
   const sign = amount < 0 ? "-" : "";
   const abs = Math.abs(amount);
@@ -205,14 +218,16 @@ export function computeMetrics(state: FinanceState): FinanceMetrics {
     if (inMonth(transaction.date, new Date(), timeZone)) {
       if (transaction.type === "income") monthIncome += amount;
       else if (transaction.type === "expense" && !transaction.goalId) {
-        monthExpenses += amount;
-        byCategory[transaction.category] = (byCategory[transaction.category] || 0) + amount;
+        const expenseAmount = transactionExpenseToBase(state, transaction) ?? 0;
+        monthExpenses += expenseAmount;
+        byCategory[transaction.category] = (byCategory[transaction.category] || 0) + expenseAmount;
       }
     } else if (inPrevMonth(transaction.date, new Date(), timeZone)) {
       if (transaction.type === "income") prevIncome += amount;
       else if (transaction.type === "expense" && !transaction.goalId) {
-        prevExpenses += amount;
-        prevByCategory[transaction.category] = (prevByCategory[transaction.category] || 0) + amount;
+        const expenseAmount = transactionExpenseToBase(state, transaction) ?? 0;
+        prevExpenses += expenseAmount;
+        prevByCategory[transaction.category] = (prevByCategory[transaction.category] || 0) + expenseAmount;
       }
     }
   }
@@ -1407,13 +1422,14 @@ export function computeWeekSummary(
     return { transaction, amount: amount ?? 0 };
   });
   const income = converted.filter((item) => item.transaction.type === "income").reduce((sum, item) => sum + item.amount, 0);
-  const expenses = converted.filter((item) => item.transaction.type === "expense" && !item.transaction.goalId).reduce((sum, item) => sum + item.amount, 0);
+  const expenses = converted.filter((item) => item.transaction.type === "expense" && !item.transaction.goalId).reduce((sum, item) => sum + (item.transaction.debtPayment ? transactionExpenseToBase(state, item.transaction) ?? 0 : item.amount), 0);
 
   const byCategory = new Map<string, number>();
   for (const item of converted) {
     if (item.transaction.type !== "expense" || item.transaction.goalId) continue;
     const category = item.transaction.category;
-    byCategory.set(category, (byCategory.get(category) || 0) + item.amount);
+    const categoryAmount = item.transaction.debtPayment ? transactionExpenseToBase(state, item.transaction) ?? 0 : item.amount;
+    byCategory.set(category, (byCategory.get(category) || 0) + categoryAmount);
   }
   const goalContributionMap = new Map<string, number>();
   for (const item of converted) {
