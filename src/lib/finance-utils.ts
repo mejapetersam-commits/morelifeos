@@ -102,7 +102,10 @@ export function transactionToBase(state: FinanceState, transaction: Transaction)
   const rate = snapshotIsCurrent && transaction.exchangeRateToBase && transaction.exchangeRateToBase > 0
     ? transaction.exchangeRateToBase
     : exchangeRateToBase(currency, state.profile);
-  return rate === null ? null : transaction.amount * rate;
+  const expenseAmount = transaction.debtPayment
+    ? transaction.debtPayment.interestAmount
+    : transaction.amount;
+  return rate === null ? null : expenseAmount * rate;
 }
 
 export function formatMoney(amount: number, currency = "KSh") {
