@@ -241,6 +241,7 @@ function GoogleServicesSection() {
   const [status, setStatus] = useState<{ configured: boolean; connected: boolean; calendarAccess: boolean; loading: boolean; error?: string }>({
     configured: false, connected: false, calendarAccess: false, loading: true,
   });
+  const [disconnecting, setDisconnecting] = useState(false);
 
   async function refreshStatus() {
     try {
@@ -294,13 +295,16 @@ function GoogleServicesSection() {
   }
 
   async function disconnectGoogle() {
+    setDisconnecting(true);
     try {
-      const response = await fetch("/api/google-calendar", { method: "DELETE" });
+      const response = await fetch("/api/google-calendar", { method: "DELETE", credentials: "same-origin" });
       if (!response.ok) throw new Error("Disconnect failed.");
-      toast.success("Google Calendar disconnected.");
+      toast.success("Google Calendar connection removed. You can reconnect when ready.");
       await refreshStatus();
     } catch {
-      toast.error("Could not disconnect Google Calendar.");
+      toast.error("Could not remove the Google Calendar connection.");
+    } finally {
+      setDisconnecting(false);
     }
   }
 
@@ -329,9 +333,14 @@ function GoogleServicesSection() {
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {status.error ? (
-              <Button size="sm" variant="outline" onClick={() => void refreshStatus()}>
-                Retry connection check
-              </Button>
+              <>
+                <Button size="sm" variant="outline" onClick={() => void refreshStatus()} disabled={status.loading || disconnecting}>
+                  Retry connection check
+                </Button>
+                <Button size="sm" variant="destructive" onClick={() => void disconnectGoogle()} disabled={disconnecting}>
+                  {disconnecting ? "Disconnecting…" : "Disconnect / reset Google connection"}
+                </Button>
+              </>
             ) : !status.connected ? (
               <Button size="sm" onClick={connectGoogle} disabled={status.loading || !status.configured}>
                 {status.configured ? "Connect Google Calendar" : "OAuth setup required"}
