@@ -132,7 +132,7 @@ function GoogleCalendarPanel({
         calendarListComplete: true,
       };
       setData((current) => ({ ...current, calendar: { ...current.calendar, sync: nextSync } }));
-      setSelectedCalendarId((current) => current || descriptors.find((item) => item.primary)?.id || descriptors[0]?.id || "");
+      setSelectedCalendarId((current) => current || descriptors.find((item) => item.primary && item.selected && ["owner", "writer", "writerWithoutPrivateAccess"].includes(item.accessRole))?.id || descriptors.find((item) => item.selected && ["owner", "writer", "writerWithoutPrivateAccess"].includes(item.accessRole))?.id || "");
       setMessage(`Found ${descriptors.length} accessible calendars. ${data.tasks.filter((task) => task.source === "google_calendar").length} calendar events are already in Plan.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Calendar connection check failed.");
@@ -398,6 +398,10 @@ function Plan() {
   async function saveCalendarTask(task: PlanTask) {
     const link = task.calendarEvent;
     if (!link || link.status === "cancelled") return;
+    if (!task.dueDate) {
+      toast.error("Set a due date before saving this calendar event.");
+      return;
+    }
     const zone = link.timeZone || timezone;
     let start: { dateTime?: string; date?: string; timeZone?: string };
     let end: { dateTime?: string; date?: string; timeZone?: string };
