@@ -427,8 +427,13 @@ function Plan() {
     let start: { dateTime?: string; date?: string; timeZone?: string };
     let end: { dateTime?: string; date?: string; timeZone?: string };
     if (link.allDay) {
+      const originalStart = link.start ?? task.dueDate;
+      const originalEnd = link.end ?? addDaysToDateKey(originalStart, 1);
+      const dayOffset = Math.max(1, Math.round(
+        (Date.parse(`${originalEnd}T00:00:00Z`) - Date.parse(`${originalStart}T00:00:00Z`)) / 86400000,
+      ));
       start = { date: task.dueDate };
-      end = { date: addDaysToDateKey(task.dueDate, 1) };
+      end = { date: addDaysToDateKey(task.dueDate, dayOffset) };
     } else {
       const originalStart = toLocalInput(link.start, zone);
       const originalEnd = toLocalInput(link.end, zone);
