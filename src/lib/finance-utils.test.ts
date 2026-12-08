@@ -290,6 +290,15 @@ describe("futureValue", () => {
     expect(futureValue(10_000, 10, 1, "annually")).toBeCloseTo(11_000, 2);
   });
 
+  it("projects negative annual returns instead of silently treating them as zero", () => {
+    expect(futureValue(10_000, -10, 1, "annually")).toBeCloseTo(9_000, 2);
+    expect(futureValue(10_000, -12, 1, "monthly")).toBeLessThan(10_000);
+  });
+
+  it("does not project a negative investment value when loss reaches 100%", () => {
+    expect(futureValue(10_000, -100, 1, "annually")).toBe(0);
+  });
+
   it("monthly compounding yields more than annual compounding at the same nominal rate", () => {
     const annual = futureValue(10_000, 12, 1, "annually");
     const monthly = futureValue(10_000, 12, 1, "monthly");
