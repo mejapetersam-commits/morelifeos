@@ -11,6 +11,7 @@ import {
   accruedSinceUpdate,
   computeInvestmentSummary,
   institutionLabel,
+  parseAmount,
 } from "@/lib/finance-utils";
 import type {
   Account,
@@ -360,7 +361,7 @@ function InvestmentForm({
     if (!name.trim() || !balance) return;
     onSubmit({
       name: name.trim(),
-      balance: Number(balance) || 0,
+      balance: parseAmount(balance) || 0,
       currency: currency.trim() || defaultCurrency,
       institution: institution.trim(),
       institutionType,
