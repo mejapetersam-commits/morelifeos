@@ -502,6 +502,22 @@ describe("calculateDebtPayoffPlan", () => {
     expect(plan.schedule[0].paid).toBe(200);
   });
 
+  it("blocks projections when an active debt has non-finite or negative inputs", () => {
+    const invalidRate = { ...debts[0], id: "invalid-rate", annualInterestRate: Number.POSITIVE_INFINITY };
+    const invalidMinimum = { ...debts[1], id: "invalid-minimum", minimumPayment: Number.NaN };
+    const plan = calculateDebtPayoffPlan([debts[0], invalidRate, invalidMinimum], makeState().profile, 100);
+    expect(plan.invalidDebtIds).toEqual(["invalid-minimum", "invalid-rate"]);
+    expect(plan.monthsToPayoff).toBeNull();
+    expect(plan.schedule).toEqual([]);
+  });
+
+  it("does not let a malformed cleared debt block a payoff projection", () => {
+    const cleared = { ...debts[0], balance: 0, annualInterestRate: Number.NaN, minimumPayment: Number.POSITIVE_INFINITY };
+    const plan = calculateDebtPayoffPlan([cleared], makeState().profile);
+    expect(plan.invalidDebtIds).toEqual([]);
+    expect(plan.monthsToPayoff).toBe(0);
+  });
+
   it("does not publish a partial payoff date when any debt lacks an FX rate", () => {
     const plan = calculateDebtPayoffPlan([
       debts[0],
