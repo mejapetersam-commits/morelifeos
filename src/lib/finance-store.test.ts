@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { advanceRecurringDate, applyTxToAccounts, mergeById, mergeByUpdatedAt, mergeStates, prepareTransaction, removeAccountWithReversal, reverseTransaction } from "./finance-store";
+import { advanceRecurringDate, applyTxToAccounts, markOpportunityPaidInState, mergeById, mergeByUpdatedAt, mergeStates, prepareTransaction, removeAccountWithReversal, reverseTransaction } from "./finance-store";
 import type { Account, FinanceState, Goal, Transaction } from "./finance-types";
 import { createDefaultPersonalOS } from "./personal-os-types";
 
@@ -42,6 +42,31 @@ function makeState(overrides: Partial<FinanceState> = {}): FinanceState {
     ...overrides,
   };
 }
+
+describe("opportunity payment posting", () => {
+  it("posts a paid opportunity only once, even when the action is called repeatedly", () => {
+    const state = makeState({
+      accounts: [{ id: "bank", name: "Bank", type: "bank", balance: 1_000, currency: "KSh" }],
+      opportunities: [{
+        id: "opp-1",
+        client: "Client A",
+        amount: 5_000,
+        expectedDate: "2026-12-01",
+        status: "confirmed",
+        probability: 100,
+        createdAt: "",
+      }],
+    });
+    const first = markOpportunityPaidInState(state, "opp-1", "bank", () => "payment-1", "2026-12-08T10:00:00.000Z");
+    const second = markOpportunityPaidInState(first, "opp-1", "bank", () => "payment-2", "2026-12-08T10:01:00.000Z");
+
+    expect(first.accounts[0].balance).toBe(6_000);
+    expect(second.accounts[0].balance).toBe(6_000);
+    expect(second.transactions).toHaveLength(1);
+    expect(second.transactions[0].id).toBe("payment-1");
+    expect(second.opportunities[0].status).toBe("paid");
+  });
+});
 
 describe("recurring date advancement", () => {
   const monthlyRule = (nextDate: string, anchor = 31) => ({
