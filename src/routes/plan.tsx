@@ -132,7 +132,13 @@ function GoogleCalendarPanel({
         calendarListComplete: true,
       };
       setData((current) => ({ ...current, calendar: { ...current.calendar, sync: nextSync } }));
-      setSelectedCalendarId((current) => current || descriptors.find((item) => item.primary && item.selected && ["owner", "writer", "writerWithoutPrivateAccess"].includes(item.accessRole))?.id || descriptors.find((item) => item.selected && ["owner", "writer", "writerWithoutPrivateAccess"].includes(item.accessRole))?.id || "");
+      setSelectedCalendarId((current) =>
+        descriptors.some((item) => item.id === current && item.selected && ["owner", "writer", "writerWithoutPrivateAccess"].includes(item.accessRole))
+          ? current
+          : descriptors.find((item) => item.primary && item.selected && ["owner", "writer", "writerWithoutPrivateAccess"].includes(item.accessRole))?.id
+            || descriptors.find((item) => item.selected && ["owner", "writer", "writerWithoutPrivateAccess"].includes(item.accessRole))?.id
+            || "",
+      );
       setMessage(`Found ${descriptors.length} accessible calendars. ${data.tasks.filter((task) => task.source === "google_calendar").length} calendar events are already in Plan.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Calendar connection check failed.");
@@ -144,6 +150,15 @@ function GoogleCalendarPanel({
   useEffect(() => { void loadCalendars(); }, []);
 
   function toggleCalendar(calendarId: string, selected: boolean) {
+    const writable = (calendar: CalendarSyncState["calendars"][number]) =>
+      ["owner", "writer", "writerWithoutPrivateAccess"].includes(calendar.accessRole);
+    if (!selected && selectedCalendarId === calendarId) {
+      const next = syncState.calendars.find((calendar) => calendar.id !== calendarId && calendar.selected && writable(calendar));
+      setSelectedCalendarId(next?.id ?? "");
+    } else if (selected && !selectedCalendarId) {
+      const next = syncState.calendars.find((calendar) => calendar.id === calendarId && writable(calendar));
+      if (next) setSelectedCalendarId(next.id);
+    }
     setData((current) => {
       const currentSync = current.calendar.sync ?? emptyCalendarSyncState();
       return {
