@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { advanceRecurringDate, applyTxToAccounts, markOpportunityPaidInState, mergeById, mergeByUpdatedAt, mergeStates, postAccountGrowthInState, prepareTransaction, removeAccountWithReversal, reverseTransaction } from "./finance-store";
+import { advanceRecurringDate, applyTxToAccounts, markOpportunityPaidInState, mergeById, mergeByUpdatedAt, mergeStates, postAccountGrowthInState, prepareTransaction, processDueRecurring, removeAccountWithReversal, reverseTransaction } from "./finance-store";
 import type { Account, FinanceState, Goal, Transaction } from "./finance-types";
 import { createDefaultPersonalOS } from "./personal-os-types";
 
@@ -114,6 +114,55 @@ describe("opportunity payment posting", () => {
     expect(staleDevice.transactions[0].id).toBe(first.transactions[0].id);
     expect(mergeById(first.transactions, staleDevice.transactions)).toHaveLength(1);
     expect(second.opportunities[0].status).toBe("paid");
+  });
+});
+
+describe("recurring transaction posting idempotency", () => {
+  const nextDate = "2027-01-31T09:00:00.000Z";
+  const dueState = () => makeState({
+    accounts: [{ id: "cash", name: "Cash", type: "bank", balance: 1_000, currency: "KSh" }],
+    recurring: [{
+      id: "rent",
+      type: "expense",
+      amount: 100,
+      category: "Housing",
+      accountId: "cash",
+      frequency: "monthly",
+      anchor: 31,
+      nextDate,
+      active: true,
+      createdAt: "",
+    }],
+  });
+
+  it("posts each due occurrence once and converges across two devices", () => {
+    const now = new Date("2027-03-31T10:00:00.000Z");
+    const firstDevice = processDueRecurring(dueState(), now);
+    const secondDevice = processDueRecurring(dueState(), now);
+    const mergedTransactions = mergeById(firstDevice.transactions, secondDevice.transactions);
+
+    expect(firstDevice.accounts[0].balance).toBe(700);
+    expect(firstDevice.transactions).toHaveLength(3);
+    expect(mergedTransactions).toHaveLength(3);
+    expect(mergedTransactions.map((transaction) => transaction.id).sort()).toEqual([
+      "recurring-rent-2027-01-31T09:00:00.000Z",
+      "recurring-rent-2027-02-28T09:00:00.000Z",
+      "recurring-rent-2027-03-31T09:00:00.000Z",
+    ]);
+    expect(firstDevice.recurring[0].nextDate).toBe("2027-04-30T09:00:00.000Z");
+    expect(processDueRecurring(firstDevice, now).accounts[0].balance).toBe(700);
+  });
+
+  it("does not recreate a deliberately deleted recurring occurrence", () => {
+    const transactionId = `recurring-rent-${nextDate}`;
+    const state = {
+      ...dueState(),
+      deletedRecords: { transactions: [transactionId] },
+    };
+    const result = processDueRecurring(state, new Date("2027-01-31T10:00:00.000Z"));
+    expect(result.transactions).toHaveLength(0);
+    expect(result.accounts[0].balance).toBe(1_000);
+    expect(result.recurring[0].nextDate).toBe("2027-02-28T09:00:00.000Z");
   });
 });
 
