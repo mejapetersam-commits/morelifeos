@@ -194,6 +194,7 @@ export const Route = createFileRoute("/api/google-calendar")({
           const body = await request.json() as {
             calendarId?: string;
             eventId?: string;
+            etag?: string;
             summary?: string;
             description?: string;
             start?: CalendarEventDate;
@@ -206,12 +207,16 @@ export const Route = createFileRoute("/api/google-calendar")({
           if (Boolean(body.start) !== Boolean(body.end) || (body.start && body.end && !validEventRange(body.start, body.end))) {
             return new Response("A valid start and end must be supplied together.", { status: 400 });
           }
-          const { calendarId, eventId, ...patch } = body;
+          const { calendarId, eventId, etag, ...patch } = body;
           const token = await getAccessToken(request.headers, result.googleAccount);
           const event = await googleRequest(
             `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`,
             token,
-            { method: "PATCH", body: JSON.stringify(patch) },
+            {
+              method: "PATCH",
+              ...(etag ? { headers: { "if-match": etag } } : {}),
+              body: JSON.stringify(patch),
+            },
           );
           return Response.json({ event });
         } catch (error) {
