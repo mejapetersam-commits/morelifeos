@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { calendarTaskId, googleEventToTask, mergeGoogleEventsIntoTasks } from "./google-calendar-sync";
+import type { PlanTask } from "./personal-os-types";
+
+const event = {
+  id: "evt-1",
+  summary: "Planning session",
+  description: "Quarterly planning",
+  etag: "etag-1",
+  updated: "2026-12-08T08:00:00.000Z",
+  start: { dateTime: "2026-12-08T09:00:00+03:00", timeZone: "Africa/Nairobi" },
+  end: { dateTime: "2026-12-08T10:00:00+03:00", timeZone: "Africa/Nairobi" },
+};
+
+describe("Google Calendar task mapping", () => {
+  it("uses a stable calendar and event identity", () => {
+    expect(calendarTaskId("primary", "evt-1")).toBe("google-calendar:primary:evt-1");
+  });
+
+  it("imports a timed event as a linked Plan task", () => {
+    const task = googleEventToTask(event, "primary", "Africa/Nairobi");
+    expect(task).toMatchObject({
+      id: "google-calendar:primary:evt-1",
+      title: "Planning session",
+      dueDate: "2026-12-08",
+      source: "google_calendar",
+      calendarEvent: {
+        calendarId: "primary",
+        eventId: "evt-1",
+        allDay: false,
+        start: event.start.dateTime,
+        end: event.end.dateTime,
+      },
+    });
+  });
+
+  it("preserves local task completion when Google event details refresh", () => {
+    const existing = {
+      ...(googleEventToTask(event, "primary", "Africa/Nairobi") as PlanTask),
+      done: true,
+      completedAt: "2026-12-08T07:00:00.000Z",
+    };
+    const refreshed = googleEventToTask(
+      { ...event, summary: "Updated planning session" },
+      "primary",
+      "Africa/Nairobi",
+      existing,
+    );
+    expect(refreshed?.done).toBe(true);
+    expect(refreshed?.completedAt).toBe(existing.completedAt);
+    expect(refreshed?.title).toBe("Updated planning session");
+  });
+
+  it("maps all-day events without converting their date through UTC", () => {
+    const task = googleEventToTask({
+      id: "all-day",
+      start: { date: "2026-12-09" },
+      end: { date: "2026-12-10" },
+    }, "primary", "Africa/Nairobi");
+    expect(task?.dueDate).toBe("2026-12-09");
+    expect(task?.calendarEvent.allDay).toBe(true);
+  });
+
+  it("does not duplicate events when the same page is synced twice", () => {
+    const once = mergeGoogleEventsIntoTasks([], [event], "primary", "Africa/Nairobi");
+    const twice = mergeGoogleEventsIntoTasks(once, [event], "primary", "Africa/Nairobi");
+    expect(twice).toHaveLength(1);
+    expect(twice[0].id).toBe(once[0].id);
+  });
+
+  it("marks an existing task cancelled when Google reports a deleted event", () => {
+    const existing = googleEventToTask(event, "primary", "Africa/Nairobi") as PlanTask;
+    const cancelled = googleEventToTask({
+      ...event,
+      status: "cancelled",
+    }, "primary", "Africa/Nairobi", existing);
+    expect(cancelled?.status).toBe("cancelled");
+    expect(cancelled?.calendarEvent.status).toBe("cancelled");
+  });
+});
