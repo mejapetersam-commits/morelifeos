@@ -347,12 +347,16 @@ function Plan() {
   const timezone = data.calendar.timezone || "Africa/Nairobi";
   const today = getDateKey(new Date(), timezone);
   const personalGoals = financeState.goals.filter((goal) => goal.kind === "personal");
-  const tasks = [...data.tasks].sort((a, b) => {
-    if (a.status === "cancelled" && b.status !== "cancelled") return 1;
-    if (b.status === "cancelled" && a.status !== "cancelled") return -1;
-    if (a.done !== b.done) return Number(a.done) - Number(b.done);
-    return (a.dueDate || "9999-12-31").localeCompare(b.dueDate || "9999-12-31");
-  });
+  // Keep the Plan task list focused on actionable work. Historical, completed,
+  // and cancelled records remain saved; this only changes what the list displays.
+  const tasks = data.tasks
+    .filter((task) =>
+      !task.done &&
+      task.status !== "completed" &&
+      task.status !== "cancelled" &&
+      (!task.dueDate || task.dueDate >= today),
+    )
+    .sort((a, b) => (a.dueDate || "9999-12-31").localeCompare(b.dueDate || "9999-12-31"));
   const dueToday = data.tasks.filter((task) => task.status !== "cancelled" && task.dueDate === today);
   const completedToday = dueToday.filter((task) => task.done).length;
   const overdue = data.tasks.filter((task) => !task.done && task.status !== "cancelled" && task.dueDate && task.dueDate < today).length;
@@ -676,9 +680,9 @@ function Plan() {
           <div className="mt-1 text-[11px] text-muted-foreground">Completed today</div>
         </div>
         <div className="rounded-2xl border border-border bg-surface-elevated p-4">
-          <div className="text-xs text-muted-foreground">Overdue tasks</div>
-          <div className="mt-1 text-2xl font-semibold tabular-nums">{overdue}</div>
-          <div className="mt-1 text-[11px] text-muted-foreground">Open past their due date</div>
+          <div className="text-xs text-muted-foreground">Pending tasks</div>
+          <div className="mt-1 text-2xl font-semibold tabular-nums">{tasks.length}</div>
+          <div className="mt-1 text-[11px] text-muted-foreground">Actionable today and ahead</div>
         </div>
         <div className="rounded-2xl border border-border bg-surface-elevated p-4">
           <div className="text-xs text-muted-foreground">Routine check-ins</div>
@@ -741,7 +745,7 @@ function Plan() {
                 </div>
               </article>
             ))}
-            {tasks.length === 0 && <p className="py-4 text-center text-xs text-muted-foreground">No tasks yet. Add your first action above.</p>}
+            {tasks.length === 0 && <p className="py-4 text-center text-xs text-muted-foreground">No pending tasks. You’re up to date.</p>}
           </div>
         </section>
 
