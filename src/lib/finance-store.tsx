@@ -323,7 +323,7 @@ function processDueRecurring(state: FinanceState): FinanceState {
       if (!prepared) break;
       accounts = applyTxToAccounts(accounts, prepared);
       newTxs.push(prepared);
-      next = advance({ ...rule, nextDate: next });
+      next = advanceRecurringDate({ ...rule, nextDate: next });
       guard++;
     }
     return next === rule.nextDate ? rule : { ...rule, nextDate: next };
