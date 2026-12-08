@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyTxToAccounts, mergeById, mergeByUpdatedAt, mergeStates, prepareTransaction, reverseTransaction } from "./finance-store";
+import { advanceRecurringDate, applyTxToAccounts, mergeById, mergeByUpdatedAt, mergeStates, prepareTransaction, reverseTransaction } from "./finance-store";
 import type { Account, FinanceState, Goal, Transaction } from "./finance-types";
 import { createDefaultPersonalOS } from "./personal-os-types";
 
@@ -42,6 +42,36 @@ function makeState(overrides: Partial<FinanceState> = {}): FinanceState {
     ...overrides,
   };
 }
+
+describe("recurring date advancement", () => {
+  const monthlyRule = (nextDate: string, anchor = 31) => ({
+    id: "month-end",
+    type: "expense" as const,
+    amount: 1_000,
+    category: "Housing",
+    accountId: "account",
+    frequency: "monthly" as const,
+    anchor,
+    nextDate,
+    active: true,
+    createdAt: "",
+  });
+
+  it("posts February for a 31st-of-month schedule, then restores the 31st in March", () => {
+    const february = advanceRecurringDate(monthlyRule("2027-01-31T09:00:00.000Z"));
+    expect(february).toBe("2027-02-28T09:00:00.000Z");
+    expect(advanceRecurringDate(monthlyRule(february))).toBe("2027-03-31T09:00:00.000Z");
+  });
+
+  it("handles leap-year February without shifting the time", () => {
+    expect(advanceRecurringDate(monthlyRule("2028-01-31T09:00:00.000Z"))).toBe("2028-02-29T09:00:00.000Z");
+  });
+
+  it("keeps weekly schedules on seven-day intervals", () => {
+    expect(advanceRecurringDate({ ...monthlyRule("2027-01-31T09:00:00.000Z"), frequency: "weekly" }))
+      .toBe("2027-02-07T09:00:00.000Z");
+  });
+});
 
 describe("FX-aware transactions", () => {
   const accounts: Account[] = [
