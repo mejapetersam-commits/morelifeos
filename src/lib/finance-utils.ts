@@ -492,7 +492,12 @@ export function futureValue(
 ): number {
   const n = PERIODS_PER_YEAR[compounding];
   const r = annualRatePct / 100;
-  if (r <= 0 || years <= 0) return principal;
+  if (!Number.isFinite(principal) || !Number.isFinite(r) || !Number.isFinite(years) || years <= 0 || r === 0) {
+    return principal;
+  }
+  // A loss can reduce an investment's value; treating negative returns as
+  // zero makes downside projections falsely optimistic.
+  if (r <= -1) return 0;
   return principal * Math.pow(1 + r / n, n * years);
 }
 
