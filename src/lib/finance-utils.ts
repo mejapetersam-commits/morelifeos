@@ -167,7 +167,20 @@ export function computeMetrics(state: FinanceState): FinanceMetrics {
     }
     return sum + value;
   }, 0);
-  const totalAssets = availableCash + invest;
+  // Contributions debit their source account but remain the user's asset.
+  // Derive this virtual asset from linked transactions, not goal.saved:
+  // goal.saved may include manually entered amounts already held in tracked accounts.
+  const goalAssets = state.transactions.reduce((sum, transaction) => {
+    if (!transaction.goalId || (transaction.type !== "expense" && transaction.type !== "transfer")) return sum;
+    const value = transactionToBase(state, transaction);
+    if (value === null) {
+      const account = state.accounts.find((item) => item.id === transaction.accountId);
+      if (account) missingFx.add(account.currency);
+      return sum;
+    }
+    return sum + Math.max(0, value);
+  }, 0);
+  const totalAssets = availableCash + invest + goalAssets;
   const totalDebt = state.profile.debt + itemisedDebt;
   const netWorth = totalAssets - totalDebt;
 
@@ -189,13 +202,13 @@ export function computeMetrics(state: FinanceState): FinanceMetrics {
     }
     if (inMonth(transaction.date, new Date(), timeZone)) {
       if (transaction.type === "income") monthIncome += amount;
-      else if (transaction.type === "expense") {
+      else if (transaction.type === "expense" && !transaction.goalId) {
         monthExpenses += amount;
         byCategory[transaction.category] = (byCategory[transaction.category] || 0) + amount;
       }
     } else if (inPrevMonth(transaction.date, new Date(), timeZone)) {
       if (transaction.type === "income") prevIncome += amount;
-      else if (transaction.type === "expense") {
+      else if (transaction.type === "expense" && !transaction.goalId) {
         prevExpenses += amount;
         prevByCategory[transaction.category] = (prevByCategory[transaction.category] || 0) + amount;
       }
@@ -464,7 +477,7 @@ export function monthlySeries(txs: Transaction[], months = 6, accounts: Account[
         if (rate === null) continue;
         const amount = t.amount * rate;
         if (t.type === "income") inc += amount;
-        else if (t.type === "expense") exp += amount;
+        else if (t.type === "expense" && !t.goalId) exp += amount;
       }
     }
     out.push({
@@ -1391,17 +1404,17 @@ export function computeWeekSummary(
     return { transaction, amount: amount ?? 0 };
   });
   const income = converted.filter((item) => item.transaction.type === "income").reduce((sum, item) => sum + item.amount, 0);
-  const expenses = converted.filter((item) => item.transaction.type === "expense").reduce((sum, item) => sum + item.amount, 0);
+  const expenses = converted.filter((item) => item.transaction.type === "expense" && !item.transaction.goalId).reduce((sum, item) => sum + item.amount, 0);
 
   const byCategory = new Map<string, number>();
   for (const item of converted) {
-    if (item.transaction.type !== "expense") continue;
+    if (item.transaction.type !== "expense" || item.transaction.goalId) continue;
     const category = item.transaction.category;
     byCategory.set(category, (byCategory.get(category) || 0) + item.amount);
   }
   const goalContributionMap = new Map<string, number>();
   for (const item of converted) {
-    if (item.transaction.type !== "expense" || !item.transaction.goalId || item.amount <= 0) continue;
+    if ((item.transaction.type !== "expense" && item.transaction.type !== "transfer") || !item.transaction.goalId || item.amount <= 0) continue;
     goalContributionMap.set(item.transaction.goalId, (goalContributionMap.get(item.transaction.goalId) ?? 0) + item.amount);
   }
   const goalContributions = Array.from(goalContributionMap.entries()).map(([goalId, amount]) => ({
