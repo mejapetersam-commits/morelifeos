@@ -1,5 +1,5 @@
-export function googleAccessTokenRequestBody(accountId: string) {
-  return { providerId: "google" as const, accountId };
+export function googleAccessTokenRequestBody(providerAccountId: string) {
+  return { providerId: "google" as const, accountId: providerAccountId };
 }
 
 export const GOOGLE_CALENDAR_REQUIRED_SCOPES = [
