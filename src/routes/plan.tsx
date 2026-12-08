@@ -359,7 +359,6 @@ function Plan() {
     .sort((a, b) => (a.dueDate || "9999-12-31").localeCompare(b.dueDate || "9999-12-31"));
   const dueToday = data.tasks.filter((task) => task.status !== "cancelled" && task.dueDate === today);
   const completedToday = dueToday.filter((task) => task.done).length;
-  const overdue = data.tasks.filter((task) => !task.done && task.status !== "cancelled" && task.dueDate && task.dueDate < today).length;
   const dueRoutines = data.routines.filter((routine) => routine.active !== false && isRoutineDueOnDate(routine, today, data.routineCheckIns));
   const completedRoutinesToday = dueRoutines.filter((routine) => data.routineCheckIns.some((item) => item.routineId === routine.id && item.date === today && item.status === "completed")).length;
   const challengeStats = calculateChallengeStats(data.challenge, today);
