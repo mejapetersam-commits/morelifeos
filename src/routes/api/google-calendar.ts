@@ -32,7 +32,7 @@ async function getGoogleAccount(request: Request) {
 }
 
 function hasCalendarScopes(googleAccount: typeof account.$inferSelect): boolean {
-  const scopes = new Set((googleAccount.scope ?? "").split(/[\\s,]+/).filter(Boolean));
+  const scopes = new Set((googleAccount.scope ?? "").split(/[\s,]+/).filter(Boolean));
   return REQUIRED_SCOPES.every((scope) => scopes.has(scope));
 }
 
