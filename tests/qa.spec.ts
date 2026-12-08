@@ -67,6 +67,12 @@ test.describe("Current product navigation", () => {
     await page.goto("/settings");
     await expect(page.getByText(/Google Calendar/i).first()).toBeVisible();
   });
+
+  test("Plan exposes the all-calendar event-to-task sync controls", async ({ page }) => {
+    await page.goto("/plan");
+    await expect(page.getByText(/Google Calendar to Plan/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: /Sync all events/i })).toBeVisible();
+  });
 });
 
 for (const width of [390, 375]) {
