@@ -145,6 +145,7 @@ describe("computeHealthScore", () => {
 // ─── forecasting ────────────────────────────────────────────────────────
 
 function rule(o: Partial<RecurringTransaction> = {}): RecurringTransaction {
+  const nextDate = o.nextDate ?? new Date(Date.now() + 5 * 86_400_000).toISOString();
   return {
     id: "r1",
     type: "expense",
@@ -152,8 +153,8 @@ function rule(o: Partial<RecurringTransaction> = {}): RecurringTransaction {
     category: "Rent",
     accountId: "a1",
     frequency: "monthly",
-    anchor: 1,
-    nextDate: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+    anchor: o.anchor ?? new Date(nextDate).getDate(),
+    nextDate,
     active: true,
     createdAt: new Date().toISOString(),
     ...o,
