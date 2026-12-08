@@ -205,7 +205,7 @@ describe("goal funding follows its contribution transaction", () => {
     });
     const transaction = prepareTransaction(state, {
       id: "goal-contribution",
-      type: "expense",
+      type: "transfer",
       amount: 10,
       category: "Savings",
       accountId: "usd",
@@ -242,6 +242,26 @@ describe("goal funding follows its contribution transaction", () => {
     expect(result.accounts).toHaveLength(0);
     expect(result.goals[0].saved).toBe(2_000);
     expect(result.transactions).toHaveLength(0);
+  });
+
+  it("still reverses historical goal contributions stored as expenses", () => {
+    const state = makeState({
+      profile: { ...makeState().profile, exchangeRates: { baseCurrency: "KSh", rates: { KSh: 1, USD: 130 } } },
+      accounts: [{ id: "usd", name: "USD account", type: "bank", balance: 90, currency: "USD" }],
+      goals: [makeGoal({ id: "g1", saved: 1_300 })],
+      transactions: [{
+        id: "legacy-goal-contribution",
+        type: "expense",
+        amount: 10,
+        category: "Savings",
+        accountId: "usd",
+        goalId: "g1",
+        date: "2026-12-01T00:00:00.000Z",
+      }],
+    });
+    const result = removeTransactionWithReversal(state, "legacy-goal-contribution");
+    expect(result.accounts[0].balance).toBe(100);
+    expect(result.goals[0].saved).toBe(0);
   });
 
   it("does not adjust goal funding for transactions that are not goal contributions", () => {
