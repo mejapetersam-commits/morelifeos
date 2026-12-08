@@ -87,6 +87,15 @@ describe("Google Calendar task mapping", () => {
     expect(task?.completedAt).toBe("2020-01-10T10:00:00+03:00");
   });
 
+  it("timestamps a multi-day all-day event on its final local day", () => {
+    const task = googleEventToTask({
+      id: "past-multi-day",
+      start: { date: "2020-01-01" },
+      end: { date: "2020-01-04" },
+    }, "primary", "Africa/Nairobi");
+    expect(task?.completedAt).toBe("2020-01-03T09:00:00.000Z");
+  });
+
   it("does not duplicate events when the same page is synced twice", () => {
     const once = mergeGoogleEventsIntoTasks([], [event], "primary", "Africa/Nairobi");
     const twice = mergeGoogleEventsIntoTasks(once, [event], "primary", "Africa/Nairobi");
