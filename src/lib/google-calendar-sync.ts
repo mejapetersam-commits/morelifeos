@@ -65,6 +65,12 @@ function zonedNoonIso(dateKeyValue: string, timezone: string): string {
   return new Date(instant).toISOString();
 }
 
+function previousDateKey(value: string): string {
+  const date = new Date(`${value}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
+}
+
 function eventHasEnded(event: GoogleCalendarEvent, timezone: string): boolean {
   if (event.end?.date) {
     const today = dateKey({ dateTime: new Date().toISOString(), timeZone: timezone }, timezone);
@@ -115,7 +121,7 @@ export function googleEventToTask(
   const done = existing?.done ?? ended;
   const taskStatus = existing?.status ?? (ended ? "completed" : "open");
   const completedAt = existing?.completedAt ?? (ended
-    ? event.end.dateTime ?? (event.start.date ? zonedNoonIso(event.start.date, timezone) : undefined)
+    ? event.end.dateTime ?? (event.end.date ? zonedNoonIso(previousDateKey(event.end.date), timezone) : undefined)
     : undefined);
   const task: CalendarTask = {
     ...(existing ?? {
