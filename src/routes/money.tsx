@@ -1403,6 +1403,8 @@ function EditTransactionDialog({
         <button
           className="rounded p-2 text-muted-foreground hover:bg-accent"
           aria-label="Edit transaction"
+          disabled={!!transaction.debtPayment}
+          title={transaction.debtPayment ? "Edit or reverse this repayment by deleting it and recording the corrected payment." : undefined}
         >
           <Pencil className="h-3.5 w-3.5" />
         </button>
