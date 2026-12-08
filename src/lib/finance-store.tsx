@@ -299,7 +299,7 @@ function daysInMonth(year: number, month: number) {
  * Posts any recurring transactions whose nextDate has arrived, catching up
  * on missed periods (capped) if the app wasn't opened for a while.
  */
-function processDueRecurring(state: FinanceState): FinanceState {
+export function processDueRecurring(state: FinanceState, now = new Date()): FinanceState {
   if (state.recurring.length === 0) return state;
 
   let accounts = state.accounts;
@@ -308,33 +308,42 @@ function processDueRecurring(state: FinanceState): FinanceState {
     if (!rule.active) return rule;
     let next = rule.nextDate;
     let guard = 0;
-    while (new Date(next).getTime() <= Date.now() && guard < 24) {
-      const tx: Transaction = {
-        id: uid(),
-        type: rule.type,
-        amount: rule.amount,
-        category: rule.category,
-        accountId: rule.accountId,
-        toAccountId: rule.toAccountId,
-        date: next,
-        description: rule.description ? `${rule.description} (auto)` : undefined,
-      };
-      const prepared = prepareTransaction({ ...state, accounts }, tx);
-      if (!prepared) break;
-      accounts = applyTxToAccounts(accounts, prepared);
-      newTxs.push(prepared);
+    while (new Date(next).getTime() <= now.getTime() && guard < 24) {
+      // A stable ID makes concurrent processing on multiple devices converge.
+      const transactionId = `recurring-${rule.id}-${next}`;
+      const alreadyPosted = state.transactions.some((transaction) => transaction.id === transactionId);
+      const wasDeleted = state.deletedRecords?.transactions?.includes(transactionId) ?? false;
+      if (!alreadyPosted && !wasDeleted) {
+        const tx: Transaction = {
+          id: transactionId,
+          type: rule.type,
+          amount: rule.amount,
+          category: rule.category,
+          accountId: rule.accountId,
+          toAccountId: rule.toAccountId,
+          date: next,
+          description: rule.description ? `${rule.description} (auto)` : undefined,
+        };
+        const prepared = prepareTransaction({ ...state, accounts }, tx);
+        if (!prepared) break;
+        accounts = applyTxToAccounts(accounts, prepared);
+        newTxs.push(prepared);
+      }
+      // Advance even when the deterministic transaction already exists or
+      // was deliberately deleted, so stale devices cannot repost it forever.
       next = advanceRecurringDate({ ...rule, nextDate: next });
       guard++;
     }
     return next === rule.nextDate ? rule : { ...rule, nextDate: next };
   });
 
-  if (newTxs.length === 0) return state;
+  const recurringChanged = updatedRecurring.some((rule, index) => rule !== state.recurring[index]);
+  if (newTxs.length === 0 && !recurringChanged) return state;
 
   return {
     ...state,
     accounts,
-    transactions: [...newTxs, ...state.transactions],
+    transactions: newTxs.length > 0 ? [...newTxs, ...state.transactions] : state.transactions,
     recurring: updatedRecurring,
   };
 }
