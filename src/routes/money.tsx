@@ -396,7 +396,7 @@ function Money() {
                   <tbody>
                     {pagedTx.map((t) => {
                       const acct = state.accounts.find((a) => a.id === t.accountId);
-                      const sign = t.type === "income" ? "+" : t.type === "expense" ? "−" : "";
+                      const sign = t.type === "income" ? "+" : t.type === "expense" || (t.type === "transfer" && t.goalId) ? "−" : "";
                       const color =
                         t.type === "income"
                           ? "text-sage"
@@ -406,7 +406,7 @@ function Money() {
                       return (
                         <tr key={t.id} className="border-t border-border/60">
                           <td className="px-4 py-3 num">{formatSystemDate(t.date, timezone)}</td>
-                          <td className="px-4 py-3 capitalize">{t.type}</td>
+                          <td className="px-4 py-3 capitalize">{t.goalId ? "Goal contribution" : t.type}</td>
                           <td className="px-4 py-3">{t.category}</td>
                           <td className="px-4 py-3 text-muted-foreground">
                             {t.description || acct?.name || "—"}
