@@ -248,7 +248,12 @@ export function prepareTransaction(state: FinanceState, transaction: Transaction
   const sourceRate = exchangeRateToBase(sourceCurrency, state.profile);
   let toAmount = transaction.toAmount;
 
-  if (transaction.type === "transfer" || transaction.type === "investment") {
+  if (transaction.type === "transfer" && transaction.goalId) {
+    // A goal contribution moves money into a virtual goal asset, not another
+    // tracked account. Its source balance is debited; net worth adds the goal asset.
+    if (transaction.toAccountId) return null;
+    toAmount = undefined;
+  } else if (transaction.type === "transfer" || transaction.type === "investment") {
     if (!transaction.toAccountId || transaction.toAccountId === transaction.accountId) return null;
     const destination = state.accounts.find((account) => account.id === transaction.toAccountId);
     if (!destination) return null;
@@ -544,14 +549,14 @@ function addDeletionMarkers(state: FinanceState, additions: Record<string, strin
   return { ...state, deletedRecords: mergeDeletionLedgers(state.deletedRecords, additions) };
 }
 
-/** Keep goal.saved aligned with its linked expense transaction. */
+/** Keep goal.saved aligned with its linked contribution transaction. */
 export function adjustGoalSavedForTransaction(
   state: FinanceState,
   goals: Goal[],
   transaction: Transaction,
   direction: 1 | -1,
 ): Goal[] {
-  if (transaction.type !== "expense" || !transaction.goalId) return goals;
+  if ((transaction.type !== "expense" && transaction.type !== "transfer") || !transaction.goalId) return goals;
   const amount = transactionToBase(state, transaction);
   if (amount === null) return goals;
   return goals.map((goal) =>

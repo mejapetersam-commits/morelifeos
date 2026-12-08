@@ -108,6 +108,45 @@ describe("computeMetrics", () => {
     expect(m.netWorth).toBe(15_000);
   });
 
+  it("keeps goal contributions in net worth without counting them as expenses or double-counting manual savings", () => {
+    const state = makeState({
+      accounts: [makeAccount({ id: "bank", type: "bank", balance: 9_000 })],
+      goals: [{
+        id: "g1", name: "Emergency fund", target: 10_000, saved: 3_000,
+        deadline: thisMonth(30), createdAt: "",
+      }],
+      transactions: [
+        makeTx({
+          id: "goal-transfer", type: "transfer", amount: 1_000,
+          accountId: "bank", goalId: "g1", category: "Savings", date: thisMonth(1),
+        }),
+      ],
+    });
+    const metrics = computeMetrics(state);
+    expect(metrics.availableCash).toBe(9_000);
+    expect(metrics.goalAssets).toBe(1_000);
+    expect(metrics.totalAssets).toBe(10_000);
+    expect(metrics.netWorth).toBe(10_000);
+    expect(metrics.monthExpenses).toBe(0);
+  });
+
+  it("reclassifies historical expense transactions linked to goals as internal funding", () => {
+    const state = makeState({
+      accounts: [makeAccount({ id: "bank", type: "bank", balance: 9_000 })],
+      goals: [{ id: "g1", name: "Goal", target: 5_000, saved: 1_000, deadline: thisMonth(30), createdAt: "" }],
+      transactions: [
+        makeTx({
+          id: "legacy-goal-expense", type: "expense", amount: 1_000,
+          accountId: "a1", goalId: "g1", category: "Savings", date: thisMonth(1),
+        }),
+      ],
+    });
+    const metrics = computeMetrics(state);
+    expect(metrics.goalAssets).toBe(1_000);
+    expect(metrics.monthExpenses).toBe(0);
+    expect(metrics.netWorth).toBe(10_000);
+  });
+
   it("converts foreign-currency balances and transactions into the profile currency", () => {
     const state = makeState({
       profile: {
@@ -131,6 +170,26 @@ describe("computeMetrics", () => {
     expect(metrics.monthIncome).toBe(1_300);
     expect(metrics.monthExpenses).toBe(260);
     expect(metrics.missingFxCurrencies).toEqual([]);
+  });
+
+  it("keeps legacy goal contributions out of weekly and monthly spending while reporting goal funding", () => {
+    const now = new Date();
+    const weekStart = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    weekStart.setUTCHours(0, 0, 0, 0);
+    const transactionDate = new Date(weekStart.getTime() + 60 * 60 * 1000).toISOString();
+    const state = makeState({
+      accounts: [makeAccount({ id: "a1", balance: 8_500 })],
+      goals: [{ id: "g1", name: "Goal", target: 5_000, saved: 1_500, deadline: thisMonth(30), createdAt: "" }],
+      transactions: [
+        makeTx({ id: "legacy-goal", type: "expense", amount: 1_000, goalId: "g1", category: "Savings", date: transactionDate }),
+        makeTx({ id: "goal-transfer", type: "transfer", amount: 500, goalId: "g1", category: "Savings", date: transactionDate }),
+        makeTx({ id: "real-expense", type: "expense", amount: 500, category: "Food", date: transactionDate }),
+      ],
+    });
+    const week = computeWeekSummary(state, weekStart, "Africa/Nairobi", new Date(now.getTime() + 24 * 60 * 60 * 1000));
+    expect(week.expenses).toBe(500);
+    expect(week.goalContributions).toEqual([{ goalId: "g1", goalName: "Goal", amount: 1_500 }]);
+    expect(monthlySeries(state.transactions, 1, state.accounts, state.profile)[0].expenses).toBe(500);
   });
 
   it("uses the configured EAT date boundary for monthly totals", () => {

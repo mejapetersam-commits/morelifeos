@@ -236,7 +236,7 @@ function Home() {
             <Link to="/money" className="mb-5 text-xs font-semibold text-sage">Open Money <ArrowUpRight className="ml-1 inline h-3 w-3" /></Link>
           </div>
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <FinanceMetric label="Net worth" value={formatMoney(metrics.netWorth, currency)} detail="Across tracked accounts" />
+            <FinanceMetric label="Net worth" value={formatMoney(metrics.netWorth, currency)} detail="Tracked accounts and goal funds" />
             <FinanceMetric label="Available cash" value={formatMoney(metrics.availableCash, currency)} detail="Cash and bank balances" />
             <FinanceMetric label="Monthly surplus" value={formatMoney(metrics.monthIncome - metrics.monthExpenses, currency)} detail="Income less expenses" />
             <FinanceMetric label="Total debt" value={formatMoney(metrics.totalDebt, currency)} detail="Itemised and unitemised liabilities" />

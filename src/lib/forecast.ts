@@ -129,7 +129,7 @@ export function forecastCashFlow(
     const ts = new Date(t.date).getTime();
     if (ts < windowStart || ts > now.getTime()) continue;
     earliest = Math.min(earliest, ts);
-    if (t.type !== "income" && t.type !== "expense") continue;
+    if ((t.type !== "income" && t.type !== "expense") || t.goalId) continue;
     const converted = transactionToBase(t);
     if (converted === null) continue;
     if (t.type === "income") netHistoric += converted;
