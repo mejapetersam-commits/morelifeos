@@ -43,6 +43,36 @@ function dateKey(value: GoogleCalendarEvent["start"], timezone: string): string 
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+function zonedNoonIso(dateKeyValue: string, timezone: string): string {
+  const [year, month, day] = dateKeyValue.split("-").map(Number);
+  const targetUtc = Date.UTC(year, month - 1, day, 12, 0);
+  const offsetAt = (instant: number) => {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(new Date(instant));
+    const part = (type: string) => Number(parts.find((item) => item.type === type)?.value ?? 0);
+    return Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"), part("second")) - instant;
+  };
+  let instant = targetUtc;
+  for (let attempt = 0; attempt < 3; attempt++) instant = targetUtc - offsetAt(instant);
+  return new Date(instant).toISOString();
+}
+
+function eventHasEnded(event: GoogleCalendarEvent, timezone: string): boolean {
+  if (event.end?.date) {
+    const today = dateKey({ dateTime: new Date().toISOString(), timeZone: timezone }, timezone);
+    return event.end.date <= today;
+  }
+  return Boolean(event.end?.dateTime && Date.parse(event.end.dateTime) <= Date.now());
+}
+
 export function googleEventListQuery(cursor: { pageToken?: string; syncToken?: string } = {}): string {
   const params = new URLSearchParams({
     maxResults: "2500",
@@ -81,11 +111,19 @@ export function googleEventToTask(
 
   const allDay = Boolean(event.start.date && event.end.date);
   const status = event.status ?? "confirmed";
+  const ended = eventHasEnded(event, timezone);
+  const done = existing?.done ?? ended;
+  const taskStatus = existing?.status ?? (ended ? "completed" : "open");
+  const completedAt = existing?.completedAt ?? (ended
+    ? event.end.dateTime ?? (event.start.date ? zonedNoonIso(event.start.date, timezone) : undefined)
+    : undefined);
   const task: CalendarTask = {
     ...(existing ?? {
       id: calendarTaskId(calendarId, event.id),
       priority: "Normal" as const,
-      done: false,
+      done,
+      status: taskStatus,
+      completedAt,
       createdAt: new Date().toISOString(),
     }),
     id: existing?.id ?? calendarTaskId(calendarId, event.id),
@@ -105,7 +143,9 @@ export function googleEventToTask(
       timeZone: event.start.timeZone ?? event.end.timeZone ?? timezone,
       googleUpdatedAt: event.updated,
     },
-    ...(status === "cancelled" ? { status: "cancelled" as const } : {}),
+    done,
+    status: status === "cancelled" ? "cancelled" : taskStatus,
+    ...(completedAt ? { completedAt } : {}),
   };
   return task;
 }
