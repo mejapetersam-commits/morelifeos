@@ -131,6 +131,8 @@ export interface FinanceMetrics {
   totalAssets: number;
   totalDebt: number;
   availableCash: number;
+  /** Goal funds backed by linked contribution transactions; excludes manually entered goal.saved. */
+  goalAssets: number;
   monthIncome: number;
   monthExpenses: number;
   savingsRate: number;
