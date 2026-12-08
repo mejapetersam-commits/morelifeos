@@ -549,7 +549,7 @@ function addDeletionMarkers(state: FinanceState, additions: Record<string, strin
   return { ...state, deletedRecords: mergeDeletionLedgers(state.deletedRecords, additions) };
 }
 
-/** Keep goal.saved aligned with its linked expense transaction. */
+/** Keep goal.saved aligned with its linked contribution transaction. */
 export function adjustGoalSavedForTransaction(
   state: FinanceState,
   goals: Goal[],
