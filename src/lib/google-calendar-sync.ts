@@ -34,7 +34,7 @@ function dateKey(value: GoogleCalendarEvent["start"], timezone: string): string 
   const date = new Date(value.dateTime);
   if (Number.isNaN(date.getTime())) return "";
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: value.timeZone || timezone,
+    timeZone: timezone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
