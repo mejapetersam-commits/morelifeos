@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarTaskId, googleEventToTask, mergeGoogleEventsIntoTasks } from "./google-calendar-sync";
+import { calendarTaskId, googleEventListQuery, googleEventToTask, mergeGoogleEventsIntoTasks } from "./google-calendar-sync";
 import type { PlanTask } from "./personal-os-types";
 
 const event = {
@@ -13,6 +13,20 @@ const event = {
 };
 
 describe("Google Calendar task mapping", () => {
+  it("uses a stable incremental query for complete history and recurring instances", () => {
+    const params = new URLSearchParams(googleEventListQuery({
+      syncToken: "sync-123",
+      pageToken: "page-456",
+    }));
+    expect(params.get("maxResults")).toBe("2500");
+    expect(params.get("singleEvents")).toBe("true");
+    expect(params.get("showDeleted")).toBe("true");
+    expect(params.get("syncToken")).toBe("sync-123");
+    expect(params.get("pageToken")).toBe("page-456");
+    expect(params.has("timeMin")).toBe(false);
+    expect(params.has("timeMax")).toBe(false);
+  });
+
   it("uses a stable calendar and event identity", () => {
     expect(calendarTaskId("primary", "evt-1")).toBe("google-calendar:primary:evt-1");
   });
