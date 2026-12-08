@@ -55,19 +55,23 @@ export function expandRecurring(
   let cursor = new Date(rule.nextDate);
   // Guard against a stale nextDate far in the past.
   let safety = 0;
+  const advance = (date: Date) => {
+    if (rule.frequency === "weekly") return new Date(date.getTime() + 7 * DAY);
+    // Preserve the intended day (e.g. the 31st) while clamping shorter months.
+    // Native Date rollover would incorrectly turn Jan 31 into Mar 3.
+    const anchor = Math.min(31, Math.max(1, rule.anchor || date.getDate()));
+    const year = date.getFullYear();
+    const month = date.getMonth() + 1;
+    const lastDay = new Date(year, month + 1, 0).getDate();
+    return new Date(year, month, Math.min(anchor, lastDay), date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+  };
   while (cursor < from && safety++ < 2_000) {
-    cursor =
-      rule.frequency === "weekly"
-        ? new Date(cursor.getTime() + 7 * DAY)
-        : new Date(cursor.getFullYear(), cursor.getMonth() + 1, cursor.getDate());
+    cursor = advance(cursor);
   }
   safety = 0;
   while (cursor <= to && safety++ < 2_000) {
     out.push({ date: iso(cursor), amount: sign * rule.amount });
-    cursor =
-      rule.frequency === "weekly"
-        ? new Date(cursor.getTime() + 7 * DAY)
-        : new Date(cursor.getFullYear(), cursor.getMonth() + 1, cursor.getDate());
+    cursor = advance(cursor);
   }
   return out;
 }

@@ -145,6 +145,7 @@ describe("computeHealthScore", () => {
 // ─── forecasting ────────────────────────────────────────────────────────
 
 function rule(o: Partial<RecurringTransaction> = {}): RecurringTransaction {
+  const nextDate = o.nextDate ?? new Date(Date.now() + 5 * 86_400_000).toISOString();
   return {
     id: "r1",
     type: "expense",
@@ -152,8 +153,8 @@ function rule(o: Partial<RecurringTransaction> = {}): RecurringTransaction {
     category: "Rent",
     accountId: "a1",
     frequency: "monthly",
-    anchor: 1,
-    nextDate: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+    anchor: o.anchor ?? new Date(nextDate).getDate(),
+    nextDate,
     active: true,
     createdAt: new Date().toISOString(),
     ...o,
@@ -167,6 +168,21 @@ describe("expandRecurring", () => {
     const occ = expandRecurring(rule(), from, to);
     expect(occ.length).toBe(4);
     occ.forEach((o) => expect(o.amount).toBe(-10_000));
+  });
+
+  it("keeps end-of-month schedules on their intended anchor day", () => {
+    const from = new Date("2027-01-01T00:00:00.000Z");
+    const to = new Date("2027-04-01T00:00:00.000Z");
+    const occurrences = expandRecurring(
+      rule({ nextDate: "2027-01-31T09:00:00.000Z", anchor: 31 }),
+      from,
+      to,
+    );
+    expect(occurrences.map((item) => item.date)).toEqual([
+      "2027-01-31",
+      "2027-02-28",
+      "2027-03-31",
+    ]);
   });
 
   it("treats income rules as positive and transfers as net zero", () => {
