@@ -98,7 +98,7 @@ export const Route = createFileRoute("/api/google-calendar")({
         try {
           const token = await getAccessToken(request.headers, result.googleAccount);
           const url = new URL(request.url);
-          const params = new URLSearchParams({ maxResults: "250" });
+          const params = new URLSearchParams({ maxResults: "250", showHidden: "true" });
           const pageToken = url.searchParams.get("pageToken");
           if (pageToken) params.set("pageToken", pageToken);
           const calendars = await googleRequest(`/users/me/calendarList?${params.toString()}`, token);
