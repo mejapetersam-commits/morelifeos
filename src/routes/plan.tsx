@@ -295,7 +295,6 @@ function GoogleCalendarPanel({
       </div>
 
       <p className="mt-3 text-xs text-muted-foreground">{message}</p>
-      {!configured && <p className="mt-3 text-xs text-muted-foreground">Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to the Vercel project environment before connecting.</p>}
       {configured && (!connected || !calendarAccess) && <button onClick={() => window.location.assign("/settings")} className="mt-3 text-xs font-semibold text-emerald underline">Connect or grant Calendar access in Settings</button>}
 
       {calendarAccess && (
