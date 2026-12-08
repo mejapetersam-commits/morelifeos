@@ -4,6 +4,19 @@ export type RoutineCheckInStatus = "completed" | "skipped" | "missed";
 export type ChallengeCheckInStatus = "completed" | "partial" | "missed";
 export type MissedDayRule = "break_streak" | "allow_one_recovery" | "restart";
 
+export type CalendarEventLink = {
+  calendarId: string;
+  eventId: string;
+  etag?: string;
+  recurringEventId?: string;
+  status: "confirmed" | "tentative" | "cancelled";
+  allDay: boolean;
+  start?: string;
+  end?: string;
+  timeZone?: string;
+  googleUpdatedAt?: string;
+};
+
 export type PlanTask = {
   id: string;
   title: string;
@@ -17,6 +30,8 @@ export type PlanTask = {
   createdAt?: string;
   completedAt?: string;
   deferredUntil?: string;
+  source?: "manual" | "google_calendar";
+  calendarEvent?: CalendarEventLink;
 };
 
 export type Routine = {
