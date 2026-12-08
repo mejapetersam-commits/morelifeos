@@ -189,7 +189,7 @@ export const Route = createFileRoute("/api/google-calendar")({
         const result = await getGoogleAccount(request);
         if ("response" in result) return result.response;
         if (!result.googleAccount) return new Response("Google Calendar is not connected.", { status: 409 });
-        if (!hasGoogleCalendarScopes(result.googleAccount)) return new Response("Reconnect Google Calendar with event access.", { status: 403 });
+        if (!hasGoogleCalendarScopes(result.googleAccount.scope)) return new Response("Reconnect Google Calendar with event access.", { status: 403 });
         try {
           const body = await request.json() as {
             calendarId?: string;
@@ -238,7 +238,7 @@ export const Route = createFileRoute("/api/google-calendar")({
         }
         try {
           if (calendarId && eventId) {
-            if (!hasGoogleCalendarScopes(result.googleAccount)) return new Response("Reconnect Google Calendar with event access.", { status: 403 });
+            if (!hasGoogleCalendarScopes(result.googleAccount.scope)) return new Response("Reconnect Google Calendar with event access.", { status: 403 });
             const token = await getAccessToken(request.headers, result.googleAccount);
             await googleRequest(
               `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`,
