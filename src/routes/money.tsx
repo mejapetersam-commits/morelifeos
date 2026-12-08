@@ -663,6 +663,8 @@ function DebtManagement({ debts, profile, legacyDebt, onSetLegacyDebt, onAdd, on
   const plan = calculateDebtPayoffPlan(debts, profile, Number(extraPayment) || 0, strategy);
   const missingFx = new Set<string>(plan.missingFxCurrencies);
   const trackedDebt = debts.reduce((sum, debt) => {
+    // A cleared debt contributes nothing and must not require an FX rate.
+    if (debt.balance === 0) return sum;
     const amount = convertToBase(debt.balance, debt.currency, profile);
     if (amount === null) { missingFx.add(debt.currency); return sum; }
     return sum + amount;
@@ -738,8 +740,13 @@ function AddDebtDialog({ defaultCurrency, onAdd }: {
   const [minimum, setMinimum] = useState("");
   const [dueDay, setDueDay] = useState("");
   const submit = () => {
-    if (!name.trim() || Number(balance) <= 0 || Number(rate) < 0 || Number(minimum) < 0) return;
-    onAdd({ name: name.trim(), lender: lender.trim() || undefined, type, balance: Number(balance), currency: currency.trim() || defaultCurrency, annualInterestRate: Number(rate) || 0, minimumPayment: Number(minimum) || 0, dueDay: dueDay ? Math.min(31, Math.max(1, Number(dueDay))) : undefined });
+    const parsedBalance = Number(balance);
+    const parsedRate = Number(rate);
+    const parsedMinimum = Number(minimum);
+    if (!name.trim() || !Number.isFinite(parsedBalance) || parsedBalance <= 0 || !Number.isFinite(parsedRate) || parsedRate < 0 || !Number.isFinite(parsedMinimum) || parsedMinimum < 0) return;
+    const parsedDueDay = dueDay ? Number(dueDay) : undefined;
+    if (parsedDueDay !== undefined && (!Number.isFinite(parsedDueDay) || parsedDueDay < 1 || parsedDueDay > 31)) return;
+    onAdd({ name: name.trim(), lender: lender.trim() || undefined, type, balance: parsedBalance, currency: currency.trim() || defaultCurrency, annualInterestRate: parsedRate, minimumPayment: parsedMinimum, dueDay: parsedDueDay });
     setName(""); setLender(""); setBalance(""); setRate(""); setMinimum(""); setDueDay(""); setCurrency(defaultCurrency); setOpen(false);
   };
   return (
@@ -783,7 +790,14 @@ function EditDebtDialog({ debt, onSave }: { debt: Debt; onSave: (patch: Partial<
   const [rate, setRate] = useState(String(debt.annualInterestRate));
   const [minimum, setMinimum] = useState(String(debt.minimumPayment));
   const openWithReset = (next: boolean) => { if (next) { setBalance(String(debt.balance)); setRate(String(debt.annualInterestRate)); setMinimum(String(debt.minimumPayment)); } setOpen(next); };
-  const submit = () => { if (Number(balance) < 0 || Number(rate) < 0 || Number(minimum) < 0) return; onSave({ balance: Number(balance), annualInterestRate: Number(rate), minimumPayment: Number(minimum) }); setOpen(false); };
+  const submit = () => {
+    const parsedBalance = Number(balance);
+    const parsedRate = Number(rate);
+    const parsedMinimum = Number(minimum);
+    if (!Number.isFinite(parsedBalance) || parsedBalance < 0 || !Number.isFinite(parsedRate) || parsedRate < 0 || !Number.isFinite(parsedMinimum) || parsedMinimum < 0) return;
+    onSave({ balance: parsedBalance, annualInterestRate: parsedRate, minimumPayment: parsedMinimum });
+    setOpen(false);
+  };
   return <Dialog open={open} onOpenChange={openWithReset}><DialogTrigger asChild><button className="rounded-lg p-2 text-muted-foreground hover:bg-accent" aria-label="Edit debt"><Pencil className="h-4 w-4" /></button></DialogTrigger><DialogContent><DialogHeader><DialogTitle>Update {debt.name}</DialogTitle></DialogHeader><div className="space-y-3"><div className="space-y-1.5"><Label htmlFor={"debt-edit-balance-" + debt.id}>Outstanding balance ({debt.currency})</Label><Input id={"debt-edit-balance-" + debt.id} type="number" min="0" value={balance} onChange={(event) => setBalance(event.target.value)} /></div><div className="space-y-1.5"><Label htmlFor={"debt-edit-rate-" + debt.id}>Annual interest rate (%)</Label><Input id={"debt-edit-rate-" + debt.id} type="number" min="0" step="any" value={rate} onChange={(event) => setRate(event.target.value)} /></div><div className="space-y-1.5"><Label htmlFor={"debt-edit-minimum-" + debt.id}>Minimum monthly payment</Label><Input id={"debt-edit-minimum-" + debt.id} type="number" min="0" value={minimum} onChange={(event) => setMinimum(event.target.value)} /></div></div><Button onClick={submit} className="mt-4 w-full">Save changes</Button></DialogContent></Dialog>;
 }
 function ExchangeRatesDialog({
