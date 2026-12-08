@@ -7,7 +7,7 @@ import { ImportTransactions } from "@/components/ImportTransactions";
 import { useFinance } from "@/lib/finance-store";
 import { usePersonalOS } from "@/lib/personal-os-store";
 import { accountAllocationView } from "@/lib/allocations";
-import { calculateDebtPayoffPlan, computeCashFlowForecast, computeEmergencyFundCoverage, computeMetrics, convertBetweenCurrencies, convertToBase, formatMoney, formatSystemDate } from "@/lib/finance-utils";
+import { calculateDebtPayoffPlan, computeCashFlowForecast, computeEmergencyFundCoverage, computeMetrics, convertBetweenCurrencies, convertToBase, formatMoney, formatSystemDate, isValidAmount, parseAmount } from "@/lib/finance-utils";
 import type {
   AccountType,
   Budget,
@@ -995,7 +995,7 @@ function EditAccountDialog({
 
   const submit = () => {
     if (!name.trim()) return;
-    onSave({ name: name.trim(), type, balance: Number(balance) || 0, currency: currency.trim() || account.currency });
+    onSave({ name: name.trim(), type, balance: parseAmount(balance) || 0, currency: currency.trim() || account.currency });
     setOpen(false);
   };
 
@@ -1119,7 +1119,7 @@ function AddTxDialog({
     if (disabled) return;
     onAdd({
       type,
-      amount: Number(amount),
+      amount: parseAmount(amount),
       category: type === "income" ? "Income" : type === "investment" ? "Investment" : category,
       accountId,
       toAccountId: destinationId,
@@ -1516,8 +1516,8 @@ function AddBudgetDialog({
   const [essential, setEssential] = useState(false);
 
   const submit = () => {
-    if (!limit || Number(limit) <= 0) return;
-    onAdd({ category, monthlyLimit: Number(limit), essential });
+    if (!isValidAmount(limit)) return;
+    onAdd({ category, monthlyLimit: parseAmount(limit), essential });
     setLimit("");
     setEssential(false);
     setOpen(false);
@@ -1622,7 +1622,7 @@ function AddRecurringDialog({
   const [anchor, setAnchor] = useState("1");
   const [description, setDescription] = useState("");
 
-  const disabled = !accountId || !amount || Number(amount) <= 0;
+  const disabled = !accountId || !isValidAmount(amount);
 
   const submit = () => {
     if (disabled) return;
