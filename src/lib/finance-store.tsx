@@ -569,7 +569,7 @@ export function adjustGoalSavedForTransaction(
 }
 
 /** Update a transaction while reversing and reapplying any linked goal funding. */
-function adjustDebtForTransaction(state: FinanceState, debts: Debt[], transaction: Transaction, direction: 1 | -1): Debt[] {
+function adjustDebtForTransaction(debts: Debt[], transaction: Transaction, direction: 1 | -1): Debt[] {
   const payment = transaction.debtPayment;
   if (!payment) return debts;
   return debts.map((debt) => debt.id === payment.debtId
@@ -612,7 +612,7 @@ export function postDebtPaymentInState(
   return {
     ...state,
     accounts: applyTxToAccounts(state.accounts, prepared),
-    debts: adjustDebtForTransaction(state, state.debts ?? [], prepared, 1),
+    debts: adjustDebtForTransaction(state.debts ?? [], prepared, 1),
     transactions: [prepared, ...state.transactions],
   };
 }
@@ -626,7 +626,7 @@ export function updateTransactionWithReversal(
   if (!old) return state;
   const accountsAfterReversal = applyTxToAccounts(state.accounts, reverseTransaction(old));
   const goalsAfterReversal = adjustGoalSavedForTransaction(state, state.goals, old, -1);
-  const debtsAfterReversal = adjustDebtForTransaction(state, state.debts ?? [], old, -1);
+  const debtsAfterReversal = adjustDebtForTransaction(state.debts ?? [], old, -1);
   const stateAfterReversal = { ...state, accounts: accountsAfterReversal, debts: debtsAfterReversal };
   const updated = prepareTransaction(stateAfterReversal, { ...old, ...patch });
   if (!updated) return state;
@@ -635,7 +635,7 @@ export function updateTransactionWithReversal(
     ...state,
     accounts: applyTxToAccounts(accountsAfterReversal, updated),
     goals,
-    debts: adjustDebtForTransaction(stateAfterReversal, debtsAfterReversal, updated, 1),
+    debts: adjustDebtForTransaction(debtsAfterReversal, updated, 1),
     transactions: state.transactions.map((transaction) => transaction.id === id ? updated : transaction),
   };
 }
@@ -645,7 +645,7 @@ export function removeTransactionWithReversal(state: FinanceState, id: string): 
   const transaction = state.transactions.find((item) => item.id === id);
   if (!transaction) return state;
   const goals = adjustGoalSavedForTransaction(state, state.goals, transaction, -1);
-  const debts = adjustDebtForTransaction(state, state.debts ?? [], transaction, -1);
+  const debts = adjustDebtForTransaction(state.debts ?? [], transaction, -1);
   return addDeletionMarkers({
     ...state,
     accounts: applyTxToAccounts(state.accounts, reverseTransaction(transaction)),
@@ -669,7 +669,7 @@ export function removeAccountWithReversal(state: FinanceState, accountId: string
   for (const transaction of affected) {
     accounts = applyTxToAccounts(accounts, reverseTransaction(transaction));
     goals = adjustGoalSavedForTransaction(state, goals, transaction, -1);
-    debts = adjustDebtForTransaction(state, debts, transaction, -1);
+    debts = adjustDebtForTransaction(debts, transaction, -1);
   }
   const allocations = state.allocations.filter((allocation) => allocation.accountId === accountId).map((allocation) => allocation.id);
   const next: FinanceState = {
