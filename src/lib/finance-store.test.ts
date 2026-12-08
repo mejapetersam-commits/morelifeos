@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { advanceRecurringDate, applyTxToAccounts, markOpportunityPaidInState, mergeById, mergeByUpdatedAt, mergeStates, postAccountGrowthInState, prepareTransaction, processDueRecurring, removeAccountWithReversal, removeTransactionWithReversal, reverseTransaction, updateTransactionWithReversal } from "./finance-store";
+import { advanceRecurringDate, applyTxToAccounts, markOpportunityPaidInState, mergeById, mergeByUpdatedAt, mergeStates, postAccountGrowthInState, postDebtPaymentInState, prepareTransaction, processDueRecurring, removeAccountWithReversal, removeTransactionWithReversal, reverseTransaction, updateTransactionWithReversal } from "./finance-store";
 import type { Account, FinanceState, Goal, Transaction } from "./finance-types";
 import { createDefaultPersonalOS } from "./personal-os-types";
 
@@ -530,6 +530,46 @@ describe("mergeStates — regression test for the goals-not-saving bug", () => {
     expect(mergeStates(local, cloud).profile.exchangeRates?.rates.USD).toBe(130);
   });
 
+  it("posts a debt repayment as cash outflow, principal reduction, and interest-only expense", () => {
+    const state = makeState({
+      accounts: [{ id: "cash", name: "Wallet", type: "bank", balance: 5_000, currency: "KSh" }],
+      debts: [{ id: "loan", name: "Loan", type: "loan", balance: 3_000, currency: "KSh", annualInterestRate: 12, minimumPayment: 500, createdAt: "", updatedAt: "" }],
+    });
+    const posted = postDebtPaymentInState(state, "loan", "cash", 800, 100, "payment-1", "2026-12-08T10:00:00.000Z");
+    expect(posted.accounts[0].balance).toBe(4_100);
+    expect(posted.debts?.[0].balance).toBe(2_200);
+    expect(posted.transactions[0].amount).toBe(900);
+    expect(posted.transactions[0].debtPayment?.interestAmount).toBe(100);
+    expect(postDebtPaymentInState(posted, "loan", "cash", 800, 100, "payment-1")).toBe(posted);
+  });
+  it("rejects debt repayments that exceed the account cash or principal balance", () => {
+    const state = makeState({
+      accounts: [{ id: "cash", name: "Wallet", type: "bank", balance: 500, currency: "KSh" }],
+      debts: [{ id: "loan", name: "Loan", type: "loan", balance: 300, currency: "KSh", annualInterestRate: 12, minimumPayment: 50, createdAt: "", updatedAt: "" }],
+    });
+    expect(postDebtPaymentInState(state, "loan", "cash", 400, 0, "too-much")).toBe(state);
+    expect(postDebtPaymentInState(state, "loan", "cash", 300, 250, "too-expensive")).toBe(state);
+  });
+  it("reverses debt principal and cash when a repayment transaction is deleted", () => {
+    const state = makeState({
+      accounts: [{ id: "cash", name: "Wallet", type: "bank", balance: 4_100, currency: "KSh" }],
+      debts: [{ id: "loan", name: "Loan", type: "loan", balance: 2_200, currency: "KSh", annualInterestRate: 12, minimumPayment: 500, createdAt: "", updatedAt: "" }],
+      transactions: [{ id: "debt-payment-p1", type: "expense", amount: 900, category: "Debt", accountId: "cash", date: "2026-12-08T10:00:00.000Z", debtPayment: { debtId: "loan", principalAmount: 800, interestAmount: 100 } }],
+    });
+    const removed = removeTransactionWithReversal(state, "debt-payment-p1");
+    expect(removed.accounts[0].balance).toBe(5_000);
+    expect(removed.debts?.[0].balance).toBe(3_000);
+  });
+  it("reverses the original principal portion when a repayment is edited", () => {
+    const state = makeState({
+      accounts: [{ id: "cash", name: "Wallet", type: "bank", balance: 4_100, currency: "KSh" }],
+      debts: [{ id: "loan", name: "Loan", type: "loan", balance: 2_200, currency: "KSh", annualInterestRate: 12, minimumPayment: 500, createdAt: "", updatedAt: "" }],
+      transactions: [{ id: "debt-payment-p1", type: "expense", amount: 900, category: "Debt", accountId: "cash", date: "2026-12-08T10:00:00.000Z", debtPayment: { debtId: "loan", principalAmount: 800, interestAmount: 100 } }],
+    });
+    const updated = updateTransactionWithReversal(state, "debt-payment-p1", { amount: 1_100, debtPayment: { debtId: "loan", principalAmount: 1_000, interestAmount: 100 } });
+    expect(updated.accounts[0].balance).toBe(3_900);
+    expect(updated.debts?.[0].balance).toBe(2_000);
+  });
   it("merges itemised debt records from both devices", () => {
     const local = makeState({
       debts: [{ id: "local-debt", name: "Card", type: "credit_card", balance: 1_000, currency: "KSh", annualInterestRate: 18, minimumPayment: 100, createdAt: "", updatedAt: "" }],
