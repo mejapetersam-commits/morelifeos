@@ -621,6 +621,7 @@ export interface DebtPayoffPlan {
   totalPaid: number;
   schedule: { month: number; remaining: number; interest: number; paid: number }[];
   missingFxCurrencies: string[];
+  invalidDebtIds: string[];
 }
 
 /** Projects debt repayment in the profile currency using fixed monthly minimums and optional extra payment. */
@@ -633,6 +634,15 @@ export function calculateDebtPayoffPlan(
 ): DebtPayoffPlan {
   const missingFx = new Set<string>();
   // Cleared liabilities do not need FX conversion and must not block a payoff plan.
+  // Invalid active records must block the projection rather than silently being
+  // treated as zero-interest or zero-minimum debts.
+  const invalidDebtIds = debts.filter((debt) => {
+    if (debt.balance === 0) return false;
+    return !Number.isFinite(debt.balance) || debt.balance < 0 ||
+      !Number.isFinite(debt.annualInterestRate) || debt.annualInterestRate < 0 ||
+      !Number.isFinite(debt.minimumPayment) || debt.minimumPayment < 0 ||
+      typeof debt.currency !== "string" || !debt.currency.trim();
+  }).map((debt) => debt.id).sort();
   const balances = debts.filter((debt) => Number.isFinite(debt.balance) && debt.balance > 0).map((debt) => {
     const balance = convertToBase(debt.balance, debt.currency, profile);
     const minimum = convertToBase(debt.minimumPayment, debt.currency, profile);
@@ -645,6 +655,18 @@ export function calculateDebtPayoffPlan(
     };
   }).filter((debt) => debt.balance > 0);
   const schedule: DebtPayoffPlan["schedule"] = [];
+  if (invalidDebtIds.length > 0) {
+    return {
+      strategy,
+      monthsToPayoff: null,
+      payoffDate: null,
+      totalInterest: 0,
+      totalPaid: 0,
+      schedule,
+      missingFxCurrencies: [],
+      invalidDebtIds,
+    };
+  }
   if (missingFx.size > 0) {
     return {
       strategy,
@@ -654,6 +676,7 @@ export function calculateDebtPayoffPlan(
       totalPaid: 0,
       schedule,
       missingFxCurrencies: Array.from(missingFx).sort(),
+      invalidDebtIds,
     };
   }
   let totalInterest = 0;
@@ -661,7 +684,7 @@ export function calculateDebtPayoffPlan(
   let monthsToPayoff: number | null = balances.length === 0 && missingFx.size === 0 ? 0 : null;
 
   if (balances.length === 0) {
-    return { strategy, monthsToPayoff, payoffDate: monthsToPayoff === 0 ? startDate.toISOString() : null, totalInterest, totalPaid, schedule, missingFxCurrencies: Array.from(missingFx).sort() };
+    return { strategy, monthsToPayoff, payoffDate: monthsToPayoff === 0 ? startDate.toISOString() : null, totalInterest, totalPaid, schedule, missingFxCurrencies: Array.from(missingFx).sort(), invalidDebtIds };
   }
 
   const extra = Math.max(0, Number.isFinite(extraMonthlyPayment) ? extraMonthlyPayment : 0);
@@ -716,7 +739,7 @@ export function calculateDebtPayoffPlan(
     date.setDate(Math.min(day, lastDay));
     return date.toISOString();
   })();
-  return { strategy, monthsToPayoff, payoffDate, totalInterest, totalPaid, schedule, missingFxCurrencies: Array.from(missingFx).sort() };
+  return { strategy, monthsToPayoff, payoffDate, totalInterest, totalPaid, schedule, missingFxCurrencies: Array.from(missingFx).sort(), invalidDebtIds };
 }
 // ─── Income Pipeline ───────────────────────────────────────────────────
 
