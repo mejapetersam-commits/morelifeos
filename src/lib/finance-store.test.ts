@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { advanceRecurringDate, applyTxToAccounts, markOpportunityPaidInState, mergeById, mergeByUpdatedAt, mergeStates, prepareTransaction, removeAccountWithReversal, reverseTransaction } from "./finance-store";
+import { advanceRecurringDate, applyTxToAccounts, markOpportunityPaidInState, mergeById, mergeByUpdatedAt, mergeStates, postAccountGrowthInState, prepareTransaction, removeAccountWithReversal, reverseTransaction } from "./finance-store";
 import type { Account, FinanceState, Goal, Transaction } from "./finance-types";
 import { createDefaultPersonalOS } from "./personal-os-types";
 
@@ -42,6 +42,51 @@ function makeState(overrides: Partial<FinanceState> = {}): FinanceState {
     ...overrides,
   };
 }
+
+describe("investment growth posting", () => {
+  it("posts growth once for a confirmed-rate period, including across stale devices", () => {
+    const rateUpdatedAt = "2026-12-01T00:00:00.000Z";
+    const state = makeState({
+      accounts: [{
+        id: "mmf",
+        name: "Money market fund",
+        type: "investment",
+        balance: 10_000,
+        currency: "KSh",
+        expectedAnnualReturn: 10,
+        rateUpdatedAt,
+      }],
+    });
+    const first = postAccountGrowthInState(state, "mmf", 100, rateUpdatedAt, "2026-12-08T10:00:00.000Z");
+    const repeated = postAccountGrowthInState(first, "mmf", 100, rateUpdatedAt, "2026-12-08T10:01:00.000Z");
+    const staleDevice = postAccountGrowthInState(state, "mmf", 100, rateUpdatedAt, "2026-12-08T10:00:01.000Z");
+
+    expect(first.accounts[0].balance).toBe(10_100);
+    expect(repeated.accounts[0].balance).toBe(10_100);
+    expect(repeated.transactions).toHaveLength(1);
+    expect(repeated.transactions[0].id).toBe(`investment-growth-mmf-${rateUpdatedAt}`);
+    expect(staleDevice.transactions[0].id).toBe(first.transactions[0].id);
+    expect(mergeById(first.transactions, staleDevice.transactions)).toHaveLength(1);
+    expect(repeated.accounts[0].rateUpdatedAt).toBe("2026-12-08T10:00:00.000Z");
+  });
+
+  it("rejects a stale growth action after the rate has already been refreshed", () => {
+    const oldRateDate = "2026-12-01T00:00:00.000Z";
+    const state = makeState({
+      accounts: [{
+        id: "mmf",
+        name: "Money market fund",
+        type: "investment",
+        balance: 10_000,
+        currency: "KSh",
+        expectedAnnualReturn: 10,
+        rateUpdatedAt: "2026-12-08T10:00:00.000Z",
+      }],
+    });
+    const result = postAccountGrowthInState(state, "mmf", 100, oldRateDate, "2026-12-08T10:01:00.000Z");
+    expect(result).toBe(state);
+  });
+});
 
 describe("opportunity payment posting", () => {
   it("posts a paid opportunity only once, even when the action is called repeatedly", () => {
