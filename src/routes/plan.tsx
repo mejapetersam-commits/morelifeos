@@ -204,7 +204,7 @@ function GoogleCalendarPanel({
           });
           if (response.status === 409) {
             const error = await response.json() as { resetRequired?: boolean };
-            if (error.resetRequired && syncToken && !resetAttempted) {
+            if (error.resetRequired && (syncToken || pageToken) && !resetAttempted) {
               syncToken = undefined;
               pageToken = undefined;
               cursor = {};
