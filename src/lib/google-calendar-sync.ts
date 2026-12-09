@@ -79,13 +79,15 @@ function eventHasEnded(event: GoogleCalendarEvent, timezone: string): boolean {
   return Boolean(event.end?.dateTime && Date.parse(event.end.dateTime) <= Date.now());
 }
 
-export function googleEventListQuery(cursor: { pageToken?: string; syncToken?: string } = {}): string {
+export function googleEventListQuery(cursor: { pageToken?: string; timeMin: string; timeMax: string }): string {
   const params = new URLSearchParams({
     maxResults: "2500",
     singleEvents: "true",
     showDeleted: "true",
+    timeMin: cursor.timeMin,
+    timeMax: cursor.timeMax,
+    orderBy: "startTime",
   });
-  if (cursor.syncToken) params.set("syncToken", cursor.syncToken);
   if (cursor.pageToken) params.set("pageToken", cursor.pageToken);
   return params.toString();
 }
