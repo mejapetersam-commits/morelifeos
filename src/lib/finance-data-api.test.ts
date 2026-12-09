@@ -77,6 +77,37 @@ describe("finance data API", () => {
     expect(calls).toEqual(["get:alice"]);
   });
 
+  it("prunes imported calendar backlog before sending the account snapshot to the browser", async () => {
+    const revision = new Date("2026-12-08T09:00:00.000Z");
+    const snapshot = {
+      profile: { currency: "KSh" },
+      personalOS: {
+        calendar: { timezone: "Africa/Nairobi" },
+        tasks: [
+          { id: "calendar-yesterday", source: "google_calendar", dueDate: "2026-12-07" },
+          { id: "calendar-today", source: "google_calendar", dueDate: "2026-12-08" },
+          { id: "calendar-future", source: "google_calendar", dueDate: "2026-12-09" },
+          { id: "personal-task", source: "manual", dueDate: "2026-12-07" },
+        ],
+      },
+    };
+    const { handlers, records, calls } = createHarness({
+      alice: { data: snapshot, updatedAt: revision },
+    });
+
+    const response = await handlers.GET(request("GET", "alice"));
+    const payload = await response.json();
+    const saved = records.get("alice")?.data as typeof snapshot;
+
+    expect(response.status).toBe(200);
+    expect(payload.data.personalOS.tasks.map((task: { id: string }) => task.id))
+      .toEqual(["calendar-today", "personal-task"]);
+    expect(saved.personalOS.tasks.map((task) => task.id))
+      .toEqual(["calendar-today", "personal-task"]);
+    expect(payload.revision).not.toBe(revision.toISOString());
+    expect(calls).toEqual(["get:alice", "update:alice"]);
+  });
+
   it("returns an empty cloud state for a user with no saved record", async () => {
     const { handlers } = createHarness();
 
