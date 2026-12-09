@@ -285,7 +285,7 @@ function GoogleCalendarPanel({
         </div>
         <div className="flex gap-2">
           <button onClick={() => void loadCalendars()} disabled={loading || syncing} className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold hover:bg-accent disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh</button>
-          <button onClick={() => void syncAll()} disabled={!calendarAccess || syncing || loading || selectedCalendars.length === 0} className="inline-flex items-center gap-2 rounded-xl bg-emerald px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} /> {syncing ? "Syncing…" : "Sync all events"}</button>
+          <button onClick={() => void syncAll()} disabled={!calendarAccess || syncing || loading || selectedCalendars.length === 0} className="inline-flex items-center gap-2 rounded-xl bg-emerald px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} /> {syncing ? "Syncing…" : "Sync today"}</button>
         </div>
       </div>
 
