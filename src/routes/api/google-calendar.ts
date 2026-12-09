@@ -117,7 +117,8 @@ export const Route = createFileRoute("/api/google-calendar")({
           action?: "sync" | "create";
           calendarId?: string;
           pageToken?: string;
-          syncToken?: string;
+          timeMin?: string;
+          timeMax?: string;
           summary?: string;
           description?: string;
           start?: CalendarEventDate;
@@ -133,8 +134,12 @@ export const Route = createFileRoute("/api/google-calendar")({
           const token = await getAccessToken(request.headers, result.googleAccount);
           if (body.action === "sync") {
             if (!body.calendarId?.trim()) return new Response("Calendar ID is required.", { status: 400 });
+            if (!body.timeMin || !body.timeMax || !Number.isFinite(Date.parse(body.timeMin)) || !Number.isFinite(Date.parse(body.timeMax)) || Date.parse(body.timeMax) <= Date.parse(body.timeMin)) {
+              return new Response("A valid start and end range is required for today's calendar sync.", { status: 400 });
+            }
             const params = googleEventListQuery({
-              ...(body.syncToken ? { syncToken: body.syncToken } : {}),
+              timeMin: body.timeMin,
+              timeMax: body.timeMax,
               ...(body.pageToken ? { pageToken: body.pageToken } : {}),
             });
             const page = await googleRequest(
@@ -143,12 +148,10 @@ export const Route = createFileRoute("/api/google-calendar")({
             ) as {
               items?: unknown[];
               nextPageToken?: string;
-              nextSyncToken?: string;
             };
             return Response.json({
               items: page.items ?? [],
               nextPageToken: page.nextPageToken,
-              nextSyncToken: page.nextSyncToken,
               pageComplete: !page.nextPageToken,
             }, { headers: { "Cache-Control": "private, no-store" } });
           }
