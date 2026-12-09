@@ -21,6 +21,8 @@ export type PlanTask = {
   id: string;
   title: string;
   dueDate: string;
+  startTime?: string;
+  endTime?: string;
   priority: TaskPriority;
   done: boolean;
   description?: string;
