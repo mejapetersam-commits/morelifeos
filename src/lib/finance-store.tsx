@@ -375,6 +375,25 @@ function mergeByKey<T>(primary: T[], secondary: T[], key: (item: T) => string): 
   return Array.from(map.values());
 }
 
+function filterCalendarBacklog<T extends { source?: string; dueDate?: string }>(
+  tasks: T[],
+  timezone: string,
+): T[] {
+  let today: string;
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone || "Africa/Nairobi",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date());
+    today = `${parts.find((part) => part.type === "year")?.value}-${parts.find((part) => part.type === "month")?.value}-${parts.find((part) => part.type === "day")?.value}`;
+  } catch {
+    today = new Date().toISOString().slice(0, 10);
+  }
+  return tasks.filter((task) => task.source !== "google_calendar" || task.dueDate === today);
+}
+
 function mergePersonalOSState(local: PersonalOSData, cloud: PersonalOSData): PersonalOSData {
   const localUpdatedAt = local.updatedAt ? Date.parse(local.updatedAt) : 0;
   const cloudUpdatedAt = cloud.updatedAt ? Date.parse(cloud.updatedAt) : 0;
@@ -392,7 +411,13 @@ function mergePersonalOSState(local: PersonalOSData, cloud: PersonalOSData): Per
 
   return {
     ...(localWins ? { ...cloud, ...local } : { ...local, ...cloud }),
-    tasks: preferLocal(local.tasks ?? [], cloud.tasks ?? []),
+    // Local browser backups can still contain the old 5,219-event import.
+    // Filter both sides before union-by-id so stale local entries cannot
+    // reintroduce the backlog after the server has pruned the cloud snapshot.
+    tasks: preferLocal(
+      filterCalendarBacklog(local.tasks ?? [], (local.calendar?.timezone || cloud.calendar?.timezone || "Africa/Nairobi")),
+      filterCalendarBacklog(cloud.tasks ?? [], (cloud.calendar?.timezone || local.calendar?.timezone || "Africa/Nairobi")),
+    ),
     routines: preferLocal(local.routines ?? [], cloud.routines ?? []),
     routineCheckIns: preferLocalByKey(local.routineCheckIns ?? [], cloud.routineCheckIns ?? [], (item) => `${item.routineId}:${item.date}`),
     challenge: {

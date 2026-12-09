@@ -37,24 +37,24 @@ function Home() {
   const featuredGoal = state.goals.find((goal) => goal.kind === "personal" && goal.status !== "Archived" && goal.status !== "Completed");
   const goalProgress = Math.max(0, Math.min(100, featuredGoal?.progress ?? 0));
 
-  const dueTasks = data.tasks.filter((task) => task.status !== "cancelled" && task.dueDate === today);
-  const overdueTasks = data.tasks.filter((task) => !task.done && task.status !== "cancelled" && task.dueDate && task.dueDate < today);
-  const completedTasks = dueTasks.filter((task) => task.done).length;
+  const scheduledDueTasks = data.tasks.filter((task) => task.status !== "cancelled" && task.dueDate === today);
+  const pendingDueTasks = scheduledDueTasks.filter((task) => !task.done && task.status !== "completed");
+  const overdueTasks = data.tasks.filter((task) =>
+    !task.done && task.status !== "completed" && task.status !== "cancelled" && task.dueDate && task.dueDate < today,
+  );
+  const completedTasks = scheduledDueTasks.length - pendingDueTasks.length;
   const completedRoutineIdsToday = new Set(
     data.routineCheckIns
       .filter((item) => item.date === today && item.status === "completed")
       .map((item) => item.routineId),
   );
-  const dueRoutines = data.routines.filter((routine) =>
+  const scheduledDueRoutines = data.routines.filter((routine) =>
     routine.active !== false &&
     (isRoutineDueOnDate(routine, today, data.routineCheckIns) || completedRoutineIdsToday.has(routine.id)),
   );
-  const completedRoutines = dueRoutines.filter((routine) =>
-    data.routineCheckIns.some((item) =>
-      item.routineId === routine.id && item.date === today && item.status === "completed",
-    ),
-  ).length;
-  const plannedCount = dueTasks.length + dueRoutines.length;
+  const pendingRoutines = scheduledDueRoutines.filter((routine) => !completedRoutineIdsToday.has(routine.id));
+  const completedRoutines = scheduledDueRoutines.length - pendingRoutines.length;
+  const plannedCount = scheduledDueTasks.length + scheduledDueRoutines.length;
   const completedCount = completedTasks + completedRoutines;
   const executionRate = plannedCount ? Math.round((completedCount / plannedCount) * 100) : 0;
   const challengeStats = calculateChallengeStats(data.challenge, today);
@@ -71,7 +71,7 @@ function Home() {
           : data.challenge.commitments.length
             ? "Ready"
             : "Not started";
-  const tasksToShow = [...overdueTasks, ...dueTasks].slice(0, 5);
+  const tasksToShow = [...overdueTasks, ...pendingDueTasks].slice(0, 5);
 
   return (
     <AppShell>
@@ -106,8 +106,8 @@ function Home() {
               ) : (
                 <>
                   <div className="mb-4 grid grid-cols-3 gap-2">
-                    <MiniStat label="Tasks due" value={String(dueTasks.length)} />
-                    <MiniStat label="Routines due" value={String(dueRoutines.length)} />
+                    <MiniStat label="Tasks due" value={String(pendingDueTasks.length)} />
+                    <MiniStat label="Routines due" value={String(pendingRoutines.length)} />
                     <MiniStat label="Overdue" value={String(overdueTasks.length)} />
                   </div>
                   {overdueTasks.length > 0 && (
@@ -129,20 +129,20 @@ function Home() {
                     {tasksToShow.length === 0 && (
                       <div className="rounded-2xl bg-background/80 px-4 py-7 text-center">
                         <CheckCircle2 className="mx-auto h-6 w-6 text-sage" />
-                        <p className="mt-2 text-sm font-semibold">No tasks due today</p>
-                        <p className="mt-1 text-xs text-muted-foreground">Add an action in Plan when something needs your attention.</p>
+                        <p className="mt-2 text-sm font-semibold">No pending tasks today</p>
+                        <p className="mt-1 text-xs text-muted-foreground">You’re up to date. Add an action in Plan when something needs your attention.</p>
                       </div>
                     )}
                   </div>
                   <div className="mt-4 border-t border-border/60 pt-3">
                     <div className="flex items-center gap-2 text-xs font-semibold"><Repeat2 className="h-3.5 w-3.5 text-sage" /> Today's routines</div>
-                    {dueRoutines.length ? (
+                    {pendingRoutines.length ? (
                       <div className="mt-2 flex flex-wrap gap-2">
-                        {dueRoutines.slice(0, 4).map((routine) => {
+                        {pendingRoutines.slice(0, 4).map((routine) => {
                           const done = data.routineCheckIns.some((item) => item.routineId === routine.id && item.date === today && item.status === "completed");
                           return <span key={routine.id} className={`rounded-full px-3 py-1.5 text-[10px] font-medium ${done ? "bg-sage/10 text-sage" : "bg-accent text-muted-foreground"}`}>{done ? "✓ " : ""}{routine.title}</span>;
                         })}
-                        {dueRoutines.length > 4 && <span className="rounded-full bg-accent px-3 py-1.5 text-[10px] text-muted-foreground">+{dueRoutines.length - 4} more</span>}
+                        {pendingRoutines.length > 4 && <span className="rounded-full bg-accent px-3 py-1.5 text-[10px] text-muted-foreground">+{pendingRoutines.length - 4} more</span>}
                       </div>
                     ) : <p className="mt-2 text-[11px] text-muted-foreground">No routines scheduled for today.</p>}
                   </div>

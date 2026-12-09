@@ -13,18 +13,20 @@ const event = {
 };
 
 describe("Google Calendar task mapping", () => {
-  it("uses a stable incremental query for complete history and recurring instances", () => {
+  it("limits calendar queries to the requested day while supporting pagination", () => {
     const params = new URLSearchParams(googleEventListQuery({
-      syncToken: "sync-123",
+      timeMin: "2026-12-08T00:00:00.000Z",
+      timeMax: "2026-12-09T00:00:00.000Z",
       pageToken: "page-456",
     }));
     expect(params.get("maxResults")).toBe("2500");
     expect(params.get("singleEvents")).toBe("true");
     expect(params.get("showDeleted")).toBe("true");
-    expect(params.get("syncToken")).toBe("sync-123");
+    expect(params.get("orderBy")).toBe("startTime");
+    expect(params.get("timeMin")).toBe("2026-12-08T00:00:00.000Z");
+    expect(params.get("timeMax")).toBe("2026-12-09T00:00:00.000Z");
     expect(params.get("pageToken")).toBe("page-456");
-    expect(params.has("timeMin")).toBe(false);
-    expect(params.has("timeMax")).toBe(false);
+    expect(params.has("syncToken")).toBe(false);
   });
 
   it("uses a stable calendar and event identity", () => {
