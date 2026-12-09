@@ -691,6 +691,7 @@ function DebtManagement({ debts, accounts, onPay, profile, legacyDebt, onSetLega
     return sum + amount;
   }, 0);
   const totalDebt = legacyDebt + trackedDebt;
+  const unknownRateCount = debts.filter((debt) => debt.balance > 0 && debt.annualInterestRateKnown === false).length;
 
   return (
     <div className="space-y-6">
@@ -728,6 +729,7 @@ function DebtManagement({ debts, accounts, onPay, profile, legacyDebt, onSetLega
           ))}
         </div>
       )}
+      {unknownRateCount > 0 && <p className="rounded-lg border border-amber/30 bg-amber/5 p-3 text-xs text-muted-foreground">{unknownRateCount} debt rate(s) have not been confirmed. The payoff planner currently treats those rates as 0%, so its interest and payoff estimates may be understated.</p>}
       {debts.length > 0 && (
         <div className="rounded-2xl border border-border bg-surface-elevated p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
