@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { SectionTitle } from "@/components/finance-cards";
 import { useFinance } from "@/lib/finance-store";
@@ -25,7 +26,8 @@ export const Route = createFileRoute("/")({
 
 function Home() {
   const { state } = useFinance();
-  const { data, loaded } = usePersonalOS();
+  const { data, setData, loaded } = usePersonalOS();
+  const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const { data: session } = useSession();
   const now = new Date();
   const firstName = session?.user?.name?.split(" ")[0];
@@ -116,16 +118,53 @@ function Home() {
                     </div>
                   )}
                   <div className="space-y-2">
-                    {tasksToShow.map((task) => (
-                      <div key={task.id} className="flex items-center gap-3 rounded-xl bg-background/80 px-3 py-2.5">
-                        <span className={`h-2 w-2 shrink-0 rounded-full ${task.done ? "bg-sage" : task.dueDate < today ? "bg-coral" : task.priority === "High" ? "bg-amber-500" : "bg-muted-foreground/40"}`} />
-                        <div className="min-w-0 flex-1">
-                          <div className={`truncate text-xs font-semibold ${task.done ? "text-muted-foreground line-through" : ""}`}>{task.title}</div>
-                          <div className="mt-0.5 text-[10px] text-muted-foreground">{task.done ? "Completed" : task.dueDate < today ? "Overdue" : "Due today"} · {task.priority} priority</div>
+                    {tasksToShow.map((task) => {
+                      const expanded = expandedTaskId === task.id;
+                      const updateTask = (patch: Partial<typeof task>) => setData((current) => ({
+                        ...current,
+                        tasks: current.tasks.map((item) => item.id === task.id ? { ...item, ...patch } : item),
+                      }));
+                      return (
+                        <div key={task.id} className="rounded-xl border border-border/60 bg-background/80">
+                          <button type="button" aria-expanded={expanded} onClick={() => setExpandedTaskId(expanded ? null : task.id)} className="flex w-full items-center gap-3 px-3 py-3 text-left">
+                            <span className={`h-2 w-2 shrink-0 rounded-full ${task.dueDate < today ? "bg-coral" : task.priority === "High" ? "bg-amber-500" : "bg-muted-foreground/40"}`} />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-xs font-semibold">{task.title}</span>
+                              <span className="mt-0.5 block text-[10px] text-muted-foreground">
+                                {task.dueDate < today ? "Overdue" : "Due today"} · {task.priority} priority
+                                {task.startTime ? ` · ${task.startTime}${task.endTime ? `–${task.endTime}` : ""}` : ""}
+                              </span>
+                            </span>
+                            <span className="text-[10px] font-semibold text-sage">{expanded ? "Close" : "Edit"}</span>
+                          </button>
+                          {expanded && (
+                            <div className="grid gap-3 border-t border-border/60 p-3 sm:grid-cols-2">
+                              <label className="grid gap-1 text-[10px] font-semibold text-muted-foreground sm:col-span-2">Task title
+                                <input aria-label={`Task title for ${task.title}`} className="rounded-lg border border-input bg-background px-3 py-2 text-xs font-normal text-foreground" value={task.title} onChange={(event) => updateTask({ title: event.target.value })} />
+                              </label>
+                              <label className="grid gap-1 text-[10px] font-semibold text-muted-foreground">Date
+                                <input type="date" className="rounded-lg border border-input bg-background px-3 py-2 text-xs font-normal text-foreground" value={task.dueDate || ""} onChange={(event) => updateTask({ dueDate: event.target.value })} />
+                              </label>
+                              <label className="grid gap-1 text-[10px] font-semibold text-muted-foreground">Priority
+                                <select className="rounded-lg border border-input bg-background px-3 py-2 text-xs font-normal text-foreground" value={task.priority} onChange={(event) => updateTask({ priority: event.target.value as typeof task.priority })}>
+                                  <option>Low</option><option>Normal</option><option>High</option>
+                                </select>
+                              </label>
+                              <label className="grid gap-1 text-[10px] font-semibold text-muted-foreground">Start time
+                                <input type="time" className="rounded-lg border border-input bg-background px-3 py-2 text-xs font-normal text-foreground" value={task.startTime ?? ""} onChange={(event) => updateTask({ startTime: event.target.value })} />
+                              </label>
+                              <label className="grid gap-1 text-[10px] font-semibold text-muted-foreground">End time
+                                <input type="time" className="rounded-lg border border-input bg-background px-3 py-2 text-xs font-normal text-foreground" value={task.endTime ?? ""} onChange={(event) => updateTask({ endTime: event.target.value })} />
+                              </label>
+                              <label className="grid gap-1 text-[10px] font-semibold text-muted-foreground sm:col-span-2">Insights / notes
+                                <textarea rows={3} className="resize-y rounded-lg border border-input bg-background px-3 py-2 text-xs font-normal text-foreground" placeholder="Add progress, ideas, observations or next steps…" value={task.description ?? ""} onChange={(event) => updateTask({ description: event.target.value })} />
+                              </label>
+                              <p className="text-[10px] text-muted-foreground sm:col-span-2">Changes save to the same task record used by Plan.</p>
+                            </div>
+                          )}
                         </div>
-                        {task.done && <CheckCircle2 className="h-4 w-4 shrink-0 text-sage" />}
-                      </div>
-                    ))}
+                      );
+                    })}
                     {tasksToShow.length === 0 && (
                       <div className="rounded-2xl bg-background/80 px-4 py-7 text-center">
                         <CheckCircle2 className="mx-auto h-6 w-6 text-sage" />
