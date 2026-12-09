@@ -131,6 +131,13 @@ function Money() {
   const m = computeMetrics(state);
   const foreignCurrencies = Array.from(new Set([...state.accounts.map((account) => account.currency), ...(state.debts ?? []).map((debt) => debt.currency)].filter((value) => value && value !== currency))).sort();
 
+  const mpesaAccount = state.accounts.find((account) => account.type === "mobile" && account.name.trim().toLowerCase() === "m-pesa");
+  const fulizaDebt = (state.debts ?? []).find((debt) => debt.name.trim().toLowerCase() === "fuliza m-pesa");
+  const setupMpesaWallet = () => {
+    if (!mpesaAccount) addAccountWithOpeningBalance({ name: "M-Pesa", type: "mobile", currency }, 0);
+    if (!fulizaDebt) addDebt({ name: "Fuliza M-PESA", lender: "Safaricom", type: "other", balance: 256.62, currency, annualInterestRate: 0, annualInterestRateKnown: false, minimumPayment: 0 });
+  };
+
   // Transaction search/filter
   const [search, setSearch] = useState("");
   const [filterCategory, setFilterCategory] = useState<string>("all");
@@ -208,6 +215,15 @@ function Money() {
           </TabsList>
 
           <TabsContent value="accounts" className="mt-6">
+            {(!mpesaAccount || !fulizaDebt) && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface-elevated p-4">
+                <div>
+                  <p className="text-sm font-semibold">Set up M-Pesa and Fuliza</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Create an M-Pesa wallet with a KES 0 opening balance and record the confirmed Fuliza liability of KES 256.62.</p>
+                </div>
+                <Button size="sm" onClick={setupMpesaWallet}>Set up M-Pesa</Button>
+              </div>
+            )}
             <div className="mb-4 flex justify-end">
               <AddAccountDialog
                 onAdd={(a) =>
@@ -675,6 +691,7 @@ function DebtManagement({ debts, accounts, onPay, profile, legacyDebt, onSetLega
     return sum + amount;
   }, 0);
   const totalDebt = legacyDebt + trackedDebt;
+  const unknownRateCount = debts.filter((debt) => debt.balance > 0 && debt.annualInterestRateKnown === false).length;
 
   return (
     <div className="space-y-6">
@@ -707,11 +724,12 @@ function DebtManagement({ debts, accounts, onPay, profile, legacyDebt, onSetLega
                 <div className="flex gap-1"><DebtPaymentDialog debt={debt} accounts={accounts.filter((account) => account.currency === debt.currency)} onPay={onPay} /><EditDebtDialog debt={debt} onSave={(patch) => onUpdate(debt.id, patch)} /><DeleteDebtDialog debt={debt} onDelete={() => onRemove(debt.id)} /></div>
               </div>
               <p className="mt-4 font-display text-xl font-semibold num">{formatMoney(debt.balance, debt.currency)}</p>
-              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"><span>{debt.annualInterestRate}% APR</span><span>Minimum {formatMoney(debt.minimumPayment, debt.currency)}/mo</span>{debt.dueDay ? <span>Due day {debt.dueDay}</span> : null}</div>
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"><span>{debt.annualInterestRateKnown === false ? "Rate not provided" : `${debt.annualInterestRate}% APR`}</span><span>Minimum {formatMoney(debt.minimumPayment, debt.currency)}/mo</span>{debt.dueDay ? <span>Due day {debt.dueDay}</span> : null}</div>
             </div>
           ))}
         </div>
       )}
+      {unknownRateCount > 0 && <p className="rounded-lg border border-amber/30 bg-amber/5 p-3 text-xs text-muted-foreground">{unknownRateCount} debt rate(s) have not been confirmed. The payoff planner currently treats those rates as 0%, so its interest and payoff estimates may be understated.</p>}
       {debts.length > 0 && (
         <div className="rounded-2xl border border-border bg-surface-elevated p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -840,7 +858,7 @@ function EditDebtDialog({ debt, onSave }: { debt: Debt; onSave: (patch: Partial<
     const parsedRate = Number(rate);
     const parsedMinimum = Number(minimum);
     if (!Number.isFinite(parsedBalance) || parsedBalance < 0 || !Number.isFinite(parsedRate) || parsedRate < 0 || !Number.isFinite(parsedMinimum) || parsedMinimum < 0) return;
-    onSave({ balance: parsedBalance, annualInterestRate: parsedRate, minimumPayment: parsedMinimum });
+    onSave({ balance: parsedBalance, annualInterestRate: parsedRate, annualInterestRateKnown: true, minimumPayment: parsedMinimum });
     setOpen(false);
   };
   return <Dialog open={open} onOpenChange={openWithReset}><DialogTrigger asChild><button className="rounded-lg p-2 text-muted-foreground hover:bg-accent" aria-label="Edit debt"><Pencil className="h-4 w-4" /></button></DialogTrigger><DialogContent><DialogHeader><DialogTitle>Update {debt.name}</DialogTitle></DialogHeader><div className="space-y-3"><div className="space-y-1.5"><Label htmlFor={"debt-edit-balance-" + debt.id}>Outstanding balance ({debt.currency})</Label><Input id={"debt-edit-balance-" + debt.id} type="number" min="0" value={balance} onChange={(event) => setBalance(event.target.value)} /></div><div className="space-y-1.5"><Label htmlFor={"debt-edit-rate-" + debt.id}>Annual interest rate (%)</Label><Input id={"debt-edit-rate-" + debt.id} type="number" min="0" step="any" value={rate} onChange={(event) => setRate(event.target.value)} /></div><div className="space-y-1.5"><Label htmlFor={"debt-edit-minimum-" + debt.id}>Minimum monthly payment</Label><Input id={"debt-edit-minimum-" + debt.id} type="number" min="0" value={minimum} onChange={(event) => setMinimum(event.target.value)} /></div></div><Button onClick={submit} className="mt-4 w-full">Save changes</Button></DialogContent></Dialog>;
