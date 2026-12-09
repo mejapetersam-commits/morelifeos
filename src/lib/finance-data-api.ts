@@ -48,10 +48,80 @@ export function createFinanceDataHandlers({
       const user = await getUser(request);
       if (!user) return text("Unauthorized", 401);
 
-      const record = await store.get(user.id);
+      let record = await store.get(user.id);
+      if (!record) return json({ data: null, revision: null });
+
+      // Remove the previously imported all-history calendar backlog before the
+      // account snapshot reaches the browser. This is local app-data cleanup only;
+      // Google Calendar is never modified by this endpoint.
+      const snapshot = record.data && typeof record.data === "object"
+        ? record.data as Record<string, unknown>
+        : null;
+      const personalOS = snapshot?.personalOS && typeof snapshot.personalOS === "object"
+        ? snapshot.personalOS as Record<string, unknown>
+        : null;
+      const tasks = Array.isArray(personalOS?.tasks) ? personalOS.tasks : null;
+      const calendar = personalOS?.calendar && typeof personalOS.calendar === "object"
+        ? personalOS.calendar as Record<string, unknown>
+        : null;
+      const timezone = typeof calendar?.timezone === "string" && calendar.timezone
+        ? calendar.timezone
+        : "Africa/Nairobi";
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: timezone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).formatToParts(now());
+      const today = `${parts.find((part) => part.type === "year")?.value}-${parts.find((part) => part.type === "month")?.value}-${parts.find((part) => part.type === "day")?.value}`;
+      const retainedTasks = tasks?.filter((task) => {
+        if (!task || typeof task !== "object") return true;
+        const item = task as Record<string, unknown>;
+        return item.source !== "google_calendar" || item.dueDate === today;
+      }) ?? null;
+
+      if (tasks && retainedTasks && retainedTasks.length !== tasks.length && snapshot && personalOS) {
+        const cleanedData = {
+          ...snapshot,
+          personalOS: { ...personalOS, tasks: retainedTasks },
+        };
+        const updatedAt = new Date(Math.max(now().getTime(), record.updatedAt.getTime() + 1));
+        const savedRevision = await store.updateIfRevision(user.id, record.updatedAt, cleanedData, updatedAt);
+        if (savedRevision) {
+          record = { data: cleanedData, updatedAt: savedRevision };
+        } else {
+          // A concurrent user save won the race. Re-read it and filter the
+          // response without overwriting that newer revision.
+          record = await store.get(user.id) ?? record;
+          const latest = record.data && typeof record.data === "object"
+            ? record.data as Record<string, unknown>
+            : null;
+          const latestPersonal = latest?.personalOS && typeof latest.personalOS === "object"
+            ? latest.personalOS as Record<string, unknown>
+            : null;
+          const latestTasks = Array.isArray(latestPersonal?.tasks) ? latestPersonal.tasks : null;
+          if (latest && latestPersonal && latestTasks) {
+            record = {
+              ...record,
+              data: {
+                ...latest,
+                personalOS: {
+                  ...latestPersonal,
+                  tasks: latestTasks.filter((task) => {
+                    if (!task || typeof task !== "object") return true;
+                    const item = task as Record<string, unknown>;
+                    return item.source !== "google_calendar" || item.dueDate === today;
+                  }),
+                },
+              },
+            };
+          }
+        }
+      }
+
       return json({
-        data: record?.data ?? null,
-        revision: record?.updatedAt.toISOString() ?? null,
+        data: record.data,
+        revision: record.updatedAt.toISOString(),
       });
     },
 
