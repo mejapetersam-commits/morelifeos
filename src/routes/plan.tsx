@@ -182,62 +182,57 @@ function GoogleCalendarPanel({
       return;
     }
     setSyncing(true);
-    setMessage("Syncing full event history and future events…");
-    let working = { ...syncState, byCalendar: { ...syncState.byCalendar } };
+    setMessage("Loading only today's calendar events…");
+    let working = { ...syncState, byCalendar: {} };
     try {
-      for (const calendar of selectedCalendars) {
-        let cursor = working.byCalendar[calendar.id] ?? {};
-        let pageToken = cursor.pageToken;
-        let syncToken = cursor.syncToken;
-        let resetAttempted = false;
+      // Purge the previously imported full calendar history/future schedule locally.
+      // This never sends delete requests to Google Calendar.
+      setData((current) => ({
+        ...current,
+        tasks: current.tasks.filter((task) => task.source !== "google_calendar" || task.dueDate === today),
+        calendar: { ...current.calendar, sync: working },
+      }));
 
-        while (true) {
+      const [year, month, day] = today.split("-").map(Number);
+      const nextDate = new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
+      const timeMin = fromZonedInput(`${today}T00:00`, timezone);
+      const timeMax = fromZonedInput(`${nextDate}T00:00`, timezone);
+
+      for (const calendar of selectedCalendars) {
+        let pageToken: string | undefined;
+        do {
           const response = await fetch("/api/google-calendar", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
               action: "sync",
               calendarId: calendar.id,
+              timeMin,
+              timeMax,
               ...(pageToken ? { pageToken } : {}),
-              ...(syncToken ? { syncToken } : {}),
             }),
           });
-          if (response.status === 409) {
-            const error = await response.json() as { resetRequired?: boolean };
-            if (error.resetRequired && (syncToken || pageToken) && !resetAttempted) {
-              syncToken = undefined;
-              pageToken = undefined;
-              cursor = {};
-              resetAttempted = true;
-              working = { ...working, byCalendar: { ...working.byCalendar, [calendar.id]: {} } };
-              continue;
-            }
-          }
           if (!response.ok) throw new Error(`Sync failed for ${calendar.summary} (HTTP ${response.status}).`);
           const page = await response.json() as {
             items?: GoogleCalendarEvent[];
             nextPageToken?: string;
-            nextSyncToken?: string;
           };
           const ignoredKeys = new Set(working.ignoredEventKeys);
           const events = (page.items ?? []).filter((event) => !ignoredKeys.has(`${calendar.id}/${event.id}`));
           pageToken = page.nextPageToken;
-          cursor = pageToken
-            ? { ...cursor, pageToken }
-            : { initialSyncComplete: true, ...(page.nextSyncToken ? { syncToken: page.nextSyncToken } : {}) };
-          working = { ...working, byCalendar: { ...working.byCalendar, [calendar.id]: cursor } };
           setData((current) => ({
             ...current,
-            tasks: mergeGoogleEventsIntoTasks(current.tasks, events, calendar.id, timezone),
+            tasks: mergeGoogleEventsIntoTasks(current.tasks, events, calendar.id, timezone)
+              .filter((task) => task.source !== "google_calendar" || task.dueDate === today),
             calendar: { ...current.calendar, sync: working },
           }));
-          if (!pageToken) break;
-        }
+        } while (pageToken);
       }
+
       working = { ...working, lastSyncedAt: new Date().toISOString() };
       setData((current) => ({ ...current, calendar: { ...current.calendar, sync: working } }));
-      setMessage("Calendar sync complete. Imported events now appear in your Plan task list.");
-      toast.success("Google Calendar synced to Plan.");
+      setMessage("Today's calendar events are synced to Plan. Other calendar dates remain in Google Calendar.");
+      toast.success("Today's Google Calendar events synced to Plan.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Calendar sync failed. Try again.");
       toast.error(error instanceof Error ? error.message : "Calendar sync failed.");
@@ -246,7 +241,7 @@ function GoogleCalendarPanel({
     }
   }
 
-  async function createEvent() {
+    async function createEvent() {
     if (!selectedCalendarId || !eventTitle.trim() || !eventStart || !eventEnd) {
       toast.error("Choose a calendar and enter an event title, start and end.");
       return;
@@ -286,7 +281,7 @@ function GoogleCalendarPanel({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 font-semibold"><CalendarDays className="h-4 w-4 text-emerald" /> Google Calendar to Plan</div>
-          <p className="mt-1 text-xs text-muted-foreground">Imports every event from selected calendars, including history and recurring occurrences. Past events are marked completed by their end time; future events remain open. Times use {timezone}.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Imports only today's events from selected calendars. Your full calendar remains available in Google Calendar. Times use {timezone}.</p>
         </div>
         <div className="flex gap-2">
           <button onClick={() => void loadCalendars()} disabled={loading || syncing} className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold hover:bg-accent disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh</button>
@@ -369,6 +364,15 @@ function Plan() {
   const lastAllowedCheckInDate = today < challengeEndDate ? today : challengeEndDate;
   const definitionLocked = data.challenge.active || data.challenge.checkIns.length > 0;
   const selectedDateRecord = data.challenge.checkIns.find((item) => item.date === checkInDate);
+
+  useEffect(() => {
+    // One-time cleanup of the previously imported all-calendar task backlog.
+    // Only today's linked events remain in MoreLifeOS; Google Calendar is unchanged.
+    setData((current) => {
+      const tasks = current.tasks.filter((task) => task.source !== "google_calendar" || task.dueDate === today);
+      return tasks.length === current.tasks.length ? current : { ...current, tasks };
+    });
+  }, [today, setData]);
 
   useEffect(() => {
     setTaskDueDate(today);
