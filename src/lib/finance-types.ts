@@ -176,6 +176,8 @@ export interface Debt {
   balance: number;
   currency: string;
   annualInterestRate: number;
+  /** False when the lender rate has not been confirmed. */
+  annualInterestRateKnown?: boolean;
   minimumPayment: number;
   dueDay?: number;
   createdAt: string;
