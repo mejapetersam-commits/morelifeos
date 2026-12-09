@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { SectionHeader } from "@/components/finance-cards";
 import { usePersonalOS, makeId, type PlanTask, type Routine, type PersonalOSData } from "@/lib/personal-os-store";
@@ -79,6 +79,8 @@ function GoogleCalendarPanel({
   const [eventTitle, setEventTitle] = useState("");
   const [eventStart, setEventStart] = useState("");
   const [eventEnd, setEventEnd] = useState("");
+  const [calendarTimeDrafts, setCalendarTimeDrafts] = useState<Record<string, { start: string; end: string }>>({});
+  const autoSyncStarted = useRef(false);
 
   const today = getDateKey(new Date(), timezone);
   const syncState = data.calendar.sync ?? emptyCalendarSyncState();
@@ -242,7 +244,16 @@ function GoogleCalendarPanel({
     }
   }
 
-    async function createEvent() {
+    // Refresh selected calendars once per local day when Plan is opened.
+  // Google OAuth is user-session scoped, so this runs through the signed-in session.
+  useEffect(() => {
+    if (loading || !calendarAccess || selectedCalendars.length === 0 || syncing || autoSyncStarted.current) return;
+    const lastSyncDay = syncState.lastSyncedAt ? getDateKey(new Date(syncState.lastSyncedAt), timezone) : "";
+    autoSyncStarted.current = true;
+    if (lastSyncDay !== today) void syncAll();
+  }, [loading, calendarAccess, selectedCalendars.length, syncing, syncState.lastSyncedAt, today, timezone]);
+
+  async function createEvent() {
     if (!selectedCalendarId || !eventTitle.trim() || !eventStart || !eventEnd) {
       toast.error("Choose a calendar and enter an event title, start and end.");
       return;
@@ -291,21 +302,32 @@ function GoogleCalendarPanel({
       </div>
 
       <p className="mt-3 text-xs text-muted-foreground">{message}</p>
+      <p className="mt-1 text-[11px] text-muted-foreground">{syncState.lastSyncedAt ? `Last successful sync: ${new Date(syncState.lastSyncedAt).toLocaleString(undefined, { timeZone: timezone })}` : "Automatic daily sync will run the next time Plan is opened."}</p>
       {configured && (!connected || !calendarAccess) && <button onClick={() => window.location.assign("/settings")} className="mt-3 text-xs font-semibold text-emerald underline">Connect or grant Calendar access in Settings</button>}
 
       {calendarAccess && (
         <>
-          <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
-            <select aria-label="Calendar for new event" className="min-w-0 rounded-xl border border-input bg-background px-3 py-2 text-xs" value={selectedCalendarId} onChange={(event) => setSelectedCalendarId(event.target.value)}>
-              {syncState.calendars.filter((calendar) => calendar.selected && ["owner", "writer", "writerWithoutPrivateAccess"].includes(calendar.accessRole)).map((calendar) => <option key={calendar.id} value={calendar.id}>{calendar.summary}</option>)}
-            </select>
-            <input aria-label="New calendar event title" className="min-w-0 rounded-xl border border-input bg-background px-3 py-2 text-sm" placeholder="New calendar event…" value={eventTitle} onChange={(event) => setEventTitle(event.target.value)} />
-            <input aria-label="Calendar event start" type="datetime-local" className="min-w-0 rounded-xl border border-input bg-background px-2 py-2 text-xs" value={eventStart} onChange={(event) => setEventStart(event.target.value)} />
-            <input aria-label="Calendar event end" type="datetime-local" className="min-w-0 rounded-xl border border-input bg-background px-2 py-2 text-xs" value={eventEnd} onChange={(event) => setEventEnd(event.target.value)} />
-            <button onClick={() => void createEvent()} disabled={saving || !eventTitle.trim() || !syncState.calendars.some((calendar) => calendar.id === selectedCalendarId && calendar.selected && ["owner", "writer", "writerWithoutPrivateAccess"].includes(calendar.accessRole))} className="rounded-xl bg-emerald px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 sm:col-span-4"><Plus className="mr-1 inline h-3.5 w-3.5" /> Add event to Google Calendar</button>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1 text-[11px] font-semibold text-muted-foreground">Calendar
+              <select aria-label="Calendar for new event" className="min-w-0 rounded-xl border border-input bg-background px-3 py-2 text-xs font-normal text-foreground" value={selectedCalendarId} onChange={(event) => setSelectedCalendarId(event.target.value)}>
+                {syncState.calendars.filter((calendar) => calendar.selected && ["owner", "writer", "writerWithoutPrivateAccess"].includes(calendar.accessRole)).map((calendar) => <option key={calendar.id} value={calendar.id}>{calendar.summary}</option>)}
+              </select>
+            </label>
+            <label className="grid gap-1 text-[11px] font-semibold text-muted-foreground">Event title
+              <input aria-label="New calendar event title" className="min-w-0 rounded-xl border border-input bg-background px-3 py-2 text-sm font-normal text-foreground" placeholder="New calendar event…" value={eventTitle} onChange={(event) => setEventTitle(event.target.value)} />
+            </label>
+            <label className="grid gap-1 text-[11px] font-semibold text-muted-foreground">Start time
+              <input aria-label="Calendar event start time" type="datetime-local" className="min-w-0 rounded-xl border border-input bg-background px-2 py-2 text-xs font-normal text-foreground" value={eventStart} onChange={(event) => setEventStart(event.target.value)} />
+            </label>
+            <label className="grid gap-1 text-[11px] font-semibold text-muted-foreground">End time
+              <input aria-label="Calendar event end time" type="datetime-local" className="min-w-0 rounded-xl border border-input bg-background px-2 py-2 text-xs font-normal text-foreground" value={eventEnd} onChange={(event) => setEventEnd(event.target.value)} />
+            </label>
+            <button onClick={() => void createEvent()} disabled={saving || !eventTitle.trim() || !eventStart || !eventEnd || !syncState.calendars.some((calendar) => calendar.id === selectedCalendarId && calendar.selected && ["owner", "writer", "writerWithoutPrivateAccess"].includes(calendar.accessRole))} className="rounded-xl bg-emerald px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 sm:col-span-2"><Plus className="mr-1 inline h-3.5 w-3.5" /> Add event to Google Calendar</button>
           </div>
 
-          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          <div className="mt-4 text-xs font-semibold text-muted-foreground">Calendars included in Plan</div>
+          <p className="mt-1 text-[11px] text-muted-foreground">Select Athena, Larder Foods, or any other calendars you want to sync. You can select more than one.</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
             {syncState.calendars.map((calendar) => (
               <label key={calendar.id} className="flex items-center gap-2 rounded-lg border border-border/70 bg-background px-3 py-2 text-xs">
                 <input type="checkbox" checked={calendar.selected} onChange={(event) => toggleCalendar(calendar.id, event.target.checked)} disabled={calendar.accessRole === "freeBusyReader"} />
@@ -426,7 +448,7 @@ function Plan() {
     return ["owner", "writer", "writerWithoutPrivateAccess"].includes(role ?? "");
   }
 
-  async function saveCalendarTask(task: PlanTask) {
+  async function saveCalendarTask(task: PlanTask, timeDraft?: { start: string; end: string }) {
     const link = task.calendarEvent;
     if (!link || link.status === "cancelled" || !canWriteCalendarTask(task)) return;
     if (!task.dueDate) {
@@ -454,14 +476,24 @@ function Plan() {
         return;
       }
       const originalDueDate = originalStart.slice(0, 10);
-      if (task.dueDate !== originalDueDate) {
-        const startTime = originalStart.split("T")[1];
-        const endTime = originalEnd.split("T")[1];
-        const originalEndDate = originalEnd.slice(0, 10);
-        const dayOffset = Math.round((Date.parse(`${originalEndDate}T00:00:00Z`) - Date.parse(`${originalDueDate}T00:00:00Z`)) / 86400000);
-        const endDate = addDaysToDateKey(task.dueDate, dayOffset);
-        start = { dateTime: fromZonedInput(`${task.dueDate}T${startTime}`, timezone), timeZone: timezone };
-        end = { dateTime: fromZonedInput(`${endDate}T${endTime}`, timezone), timeZone: timezone };
+      const originalEndDate = originalEnd.slice(0, 10);
+      const dayOffset = Math.max(0, Math.round(
+        (Date.parse(`${originalEndDate}T00:00:00Z`) - Date.parse(`${originalDueDate}T00:00:00Z`)) / 86400000,
+      ));
+      const startTime = timeDraft?.start ?? originalStart.slice(11, 16);
+      const endTime = timeDraft?.end ?? originalEnd.slice(11, 16);
+      const nextEndDate = addDaysToDateKey(task.dueDate, dayOffset);
+      const nextStartLocal = `${task.dueDate}T${startTime}`;
+      const nextEndLocal = `${nextEndDate}T${endTime}`;
+      const nextStartIso = fromZonedInput(nextStartLocal, timezone);
+      const nextEndIso = fromZonedInput(nextEndLocal, timezone);
+      if (Date.parse(nextEndIso) <= Date.parse(nextStartIso)) {
+        toast.error("Event end must be after its start.");
+        return;
+      }
+      if (nextStartLocal !== originalStart || nextEndLocal !== originalEnd) {
+        start = { dateTime: nextStartIso, timeZone: timezone };
+        end = { dateTime: nextEndIso, timeZone: timezone };
       }
     }
 
@@ -496,6 +528,7 @@ function Plan() {
           },
         } : item),
       }));
+      setCalendarTimeDrafts((current) => { const next = { ...current }; delete next[task.id]; return next; });
       toast.success("Calendar event updated from Plan.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not update Google Calendar.");
@@ -732,6 +765,16 @@ function Plan() {
                     : "Calendar event"}
                   {" · "}{data.calendar.sync?.calendars.find((calendar) => calendar.id === task.calendarEvent?.calendarId)?.summary ?? "Google Calendar"}
                 </div>}
+                {task.calendarEvent && !task.calendarEvent.allDay && canWriteCalendarTask(task) && (
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <label className="grid gap-1 text-[10px] font-semibold text-muted-foreground">Start time
+                      <input aria-label={`Start time for ${task.title}`} type="time" className="min-w-0 rounded-lg border border-input bg-surface px-2 py-2 text-xs font-normal text-foreground" value={calendarTimeDrafts[task.id]?.start ?? toLocalInput(task.calendarEvent.start, timezone).slice(11, 16)} onChange={(event) => setCalendarTimeDrafts((current) => ({ ...current, [task.id]: { start: event.target.value, end: current[task.id]?.end ?? toLocalInput(task.calendarEvent?.end, timezone).slice(11, 16) } }))} />
+                    </label>
+                    <label className="grid gap-1 text-[10px] font-semibold text-muted-foreground">End time
+                      <input aria-label={`End time for ${task.title}`} type="time" className="min-w-0 rounded-lg border border-input bg-surface px-2 py-2 text-xs font-normal text-foreground" value={calendarTimeDrafts[task.id]?.end ?? toLocalInput(task.calendarEvent.end, timezone).slice(11, 16)} onChange={(event) => setCalendarTimeDrafts((current) => ({ ...current, [task.id]: { start: current[task.id]?.start ?? toLocalInput(task.calendarEvent?.start, timezone).slice(11, 16), end: event.target.value } }))} />
+                    </label>
+                  </div>
+                )}
                 <div className="mt-2 grid gap-2 sm:grid-cols-4">
                   <input aria-label={`Due date for ${task.title}`} type="date" disabled={task.source === "google_calendar" && !canWriteCalendarTask(task)} className="min-w-0 rounded-lg border border-input bg-surface px-2 py-2 text-xs disabled:opacity-70" value={task.dueDate} onChange={(e) => patchTask(task.id, { dueDate: e.target.value })} />
                   <select aria-label={`Priority for ${task.title}`} className="rounded-lg border border-input bg-surface px-2 py-2 text-xs" value={task.priority} onChange={(e) => patchTask(task.id, { priority: e.target.value as PlanTask["priority"] })}><option>Low</option><option>Normal</option><option>High</option></select>
@@ -746,7 +789,7 @@ function Plan() {
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-muted-foreground">
                   <span>{task.done ? `Completed ${task.completedAt ? new Date(task.completedAt).toLocaleString() : ""}` : task.status === "cancelled" ? "Cancelled" : task.dueDate && task.dueDate < today ? "Overdue" : task.dueDate === today ? "Due today" : "Open"}</span>
                   <div className="flex items-center gap-3">
-                    {task.calendarEvent && task.calendarEvent.status !== "cancelled" && canWriteCalendarTask(task) && <button onClick={() => void saveCalendarTask(task)} className="font-semibold text-emerald hover:underline">Save event to Google</button>}
+                    {task.calendarEvent && task.calendarEvent.status !== "cancelled" && canWriteCalendarTask(task) && <button onClick={() => void saveCalendarTask(task, calendarTimeDrafts[task.id])} className="font-semibold text-emerald hover:underline">Save event to Google</button>}
                     {!task.done && task.status !== "cancelled" && <button onClick={() => deferTask(task)} className="font-semibold text-sage hover:underline">Defer 1 day</button>}
                   </div>
                 </div>
