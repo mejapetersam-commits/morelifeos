@@ -79,7 +79,6 @@ function GoogleCalendarPanel({
   const [eventTitle, setEventTitle] = useState("");
   const [eventStart, setEventStart] = useState("");
   const [eventEnd, setEventEnd] = useState("");
-  const [calendarTimeDrafts, setCalendarTimeDrafts] = useState<Record<string, { start: string; end: string }>>({});
   const autoSyncStarted = useRef(false);
 
   const today = getDateKey(new Date(), timezone);
@@ -297,8 +296,7 @@ function GoogleCalendarPanel({
         </div>
         <div className="flex gap-2">
           <button onClick={() => void loadCalendars()} disabled={loading || syncing} className="inline-flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-xs font-semibold hover:bg-accent disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh</button>
-          <button onClick={() => void syncAll()} disabled={!calendarAccess || syncing || loading || selectedCalendars.length === 0} className="inline-flex items-center gap-2 rounded-xl bg-emerald px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} /> {syncing ? "Syncing…" : "Sync today"}</button>
-        </div>
+          <button onClick={() => void syncAll()} disabled={!calendarAccess || syncing || loading || selectedCalendars.length === 0} className="inline-flex items-center gap-2 rounded-xl bg-emerald px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"><RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} /> {syncing ? "Syncing…" : "Sync today"}</button>        </div>
       </div>
 
       <p className="mt-3 text-xs text-muted-foreground">{message}</p>
@@ -346,6 +344,7 @@ function GoogleCalendarPanel({
 function Plan() {
   const { data, setData, loaded } = usePersonalOS();
   const { state: financeState } = useFinance();
+  const [calendarTimeDrafts, setCalendarTimeDrafts] = useState<Record<string, { start: string; end: string }>>({});
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDescription, setTaskDescription] = useState("");
   const [taskDueDate, setTaskDueDate] = useState("");
@@ -597,7 +596,6 @@ function Plan() {
     });
     toast.success(`Task deferred to ${nextDate}.`);
   }
-
   function addRoutine() {
     if (!routineTitle.trim() || (routineCadence === "Custom" && routineDays.length === 0)) return;
     const routine: Routine = {
