@@ -79,7 +79,6 @@ function GoogleCalendarPanel({
   const [eventTitle, setEventTitle] = useState("");
   const [eventStart, setEventStart] = useState("");
   const [eventEnd, setEventEnd] = useState("");
-  const [calendarTimeDrafts, setCalendarTimeDrafts] = useState<Record<string, { start: string; end: string }>>({});
   const autoSyncStarted = useRef(false);
 
   const today = getDateKey(new Date(), timezone);
@@ -346,6 +345,7 @@ function GoogleCalendarPanel({
 function Plan() {
   const { data, setData, loaded } = usePersonalOS();
   const { state: financeState } = useFinance();
+  const [calendarTimeDrafts, setCalendarTimeDrafts] = useState<Record<string, { start: string; end: string }>>({});
   const [taskTitle, setTaskTitle] = useState("");
   const [taskDescription, setTaskDescription] = useState("");
   const [taskDueDate, setTaskDueDate] = useState("");
@@ -597,7 +597,6 @@ function Plan() {
     });
     toast.success(`Task deferred to ${nextDate}.`);
   }
-
   function addRoutine() {
     if (!routineTitle.trim() || (routineCadence === "Custom" && routineDays.length === 0)) return;
     const routine: Routine = {
