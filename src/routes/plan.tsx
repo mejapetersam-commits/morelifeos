@@ -80,6 +80,7 @@ function GoogleCalendarPanel({
   const [eventStart, setEventStart] = useState("");
   const [eventEnd, setEventEnd] = useState("");
 
+  const today = getDateKey(new Date(), timezone);
   const syncState = data.calendar.sync ?? emptyCalendarSyncState();
   const selectedCalendars = syncState.calendars.filter((calendar) => calendar.selected);
   const importedCount = data.tasks.filter((task) => task.source === "google_calendar").length;
