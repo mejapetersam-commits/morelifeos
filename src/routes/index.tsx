@@ -125,8 +125,8 @@ function Home() {
                         tasks: current.tasks.map((item) => item.id === task.id ? { ...item, ...patch } : item),
                       }));
                       return (
-                        <div key={task.id} className="rounded-xl border border-border/60 bg-background/80">
-                          <button type="button" aria-expanded={expanded} onClick={() => setExpandedTaskId(expanded ? null : task.id)} className="flex w-full items-center gap-3 px-3 py-3 text-left">
+                        <div key={task.id} className="flex items-center gap-2 rounded-xl border border-border/60 bg-background/80 px-3 py-2">
+                          <button type="button" aria-expanded={expanded} onClick={() => setExpandedTaskId(expanded ? null : task.id)} className="flex min-w-0 flex-1 items-center gap-3 py-1 text-left">
                             <span className={`h-2 w-2 shrink-0 rounded-full ${task.dueDate < today ? "bg-coral" : task.priority === "High" ? "bg-amber-500" : "bg-muted-foreground/40"}`} />
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-xs font-semibold">{task.title}</span>
@@ -136,6 +136,11 @@ function Home() {
                               </span>
                             </span>
                             <span className="text-[10px] font-semibold text-sage">{expanded ? "Close" : "Edit"}</span>
+                          </button>
+                          <button type="button" aria-label={`Mark ${task.title} complete`} title="Mark complete"
+                            onClick={() => setData((current) => ({ ...current, tasks: current.tasks.map((item) => item.id === task.id ? { ...item, done: true, status: "completed", completedAt: new Date().toISOString() } : item) }))}
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald/10 px-2.5 py-2 text-[10px] font-semibold text-emerald transition hover:bg-emerald/20">
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Complete
                           </button>
                           {expanded && (
                             <div className="grid gap-3 border-t border-border/60 p-3 sm:grid-cols-2">
