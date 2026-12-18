@@ -261,7 +261,14 @@ function GoogleServicesSection() {
         const details = await response.json().catch(() => null) as { code?: string; message?: string; error?: string } | null;
         const reason = [details?.code, details?.message || details?.error].filter(Boolean).join(": ")
           || `Calendar check returned HTTP ${response.status}.`;
-        setStatus((current) => ({ ...current, loading: false, error: reason }));
+        setStatus((current) => ({
+          ...current,
+          configured: true,
+          connected: true,
+          calendarAccess: false,
+          loading: false,
+          error: reason,
+        }));
         return;
       }
       const data = await response.json() as { configured: boolean; connected: boolean; calendarAccess?: boolean };
@@ -342,8 +349,8 @@ function GoogleServicesSection() {
             <Button size="sm" variant="outline" onClick={() => void refreshStatus()} disabled={status.loading || disconnecting}>
               {status.loading ? "Checking…" : "Check connection"}
             </Button>
-            <Button size="sm" onClick={() => void connectGoogle()} disabled={status.loading || !status.configured || disconnecting}>
-              {!status.configured ? "OAuth setup required" : status.connected ? "Reconnect / refresh permissions" : "Connect Google Calendar"}
+            <Button size="sm" onClick={() => void connectGoogle()} disabled={status.loading || (!status.configured && !status.error) || disconnecting}>
+              {!status.configured && !status.error ? "OAuth setup required" : status.connected ? "Reconnect / refresh permissions" : "Connect Google Calendar"}
             </Button>
             {status.connected && (
               <Button size="sm" variant="ghost" onClick={() => void disconnectGoogle()} disabled={disconnecting}>
