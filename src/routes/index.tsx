@@ -74,6 +74,10 @@ function Home() {
             ? "Ready"
             : "Not started";
   const tasksToShow = [...overdueTasks, ...pendingDueTasks].slice(0, 5);
+  const completedDueTasks = scheduledDueTasks
+    .filter((task) => task.done || task.status === "completed")
+    .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""))
+    .slice(0, 5);
 
   return (
     <AppShell>
@@ -137,6 +141,16 @@ function Home() {
                             </span>
                             <span className="text-[10px] font-semibold text-sage">{expanded ? "Close" : "Edit"}</span>
                           </button>
+                          <button type="button" aria-label={`Mark ${task.title} complete`}
+                            onClick={() => setData((current) => ({
+                              ...current,
+                              tasks: current.tasks.map((item) => item.id === task.id
+                                ? { ...item, done: true, status: "completed", completedAt: new Date().toISOString() }
+                                : item),
+                            }))}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald/10 px-2.5 py-2 text-[10px] font-semibold text-emerald hover:bg-emerald/20">
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Complete
+                          </button>
                           {expanded && (
                             <div className="grid gap-3 border-t border-border/60 p-3 sm:grid-cols-2">
                               <label className="grid gap-1 text-[10px] font-semibold text-muted-foreground sm:col-span-2">Task title
@@ -173,6 +187,27 @@ function Home() {
                       </div>
                     )}
                   </div>
+                  {completedDueTasks.length > 0 && (
+                    <div className="mt-4 border-t border-border/60 pt-3">
+                      <div className="mb-2 text-xs font-semibold text-muted-foreground">Completed today</div>
+                      <div className="space-y-2">
+                        {completedDueTasks.map((task) => (
+                          <div key={task.id} className="flex items-center gap-2 rounded-xl bg-sage/5 px-3 py-2">
+                            <CheckCircle2 className="h-4 w-4 shrink-0 text-sage" />
+                            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground line-through">{task.title}</span>
+                            <button type="button" onClick={() => setData((current) => ({
+                              ...current,
+                              tasks: current.tasks.map((item) => item.id === task.id
+                                ? { ...item, done: false, status: "open", completedAt: undefined }
+                                : item),
+                            }))} className="shrink-0 rounded-lg border border-border px-2.5 py-1.5 text-[10px] font-semibold text-sage hover:bg-accent">
+                              Reopen
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div className="mt-4 border-t border-border/60 pt-3">
                     <div className="flex items-center gap-2 text-xs font-semibold"><Repeat2 className="h-3.5 w-3.5 text-sage" /> Today's routines</div>
                     {pendingRoutines.length ? (
