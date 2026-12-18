@@ -244,27 +244,31 @@ function GoogleServicesSection() {
   const [disconnecting, setDisconnecting] = useState(false);
 
   async function refreshStatus() {
+    setStatus((current) => ({ ...current, loading: true, error: undefined }));
     try {
-      const response = await fetch("/api/google-calendar", { credentials: "same-origin" });
+      const response = await fetch("/api/google-calendar", { credentials: "same-origin", cache: "no-store" });
       if (response.status === 401) {
-        // The API checks OAuth configuration before checking the session. A 401
-        // therefore confirms the OAuth variables exist in this deployment;
-        // the remaining failure is the MoreLifeOS session.
         setStatus({
           configured: true,
           connected: false,
           calendarAccess: false,
           loading: false,
-          error: "MoreLifeOS is not recognizing your current sign-in. Sign in again, then refresh this status.",
+          error: "MoreLifeOS did not recognize this session. Sign in again, then check the connection.",
         });
         return;
       }
       if (!response.ok) {
         const details = await response.json().catch(() => null) as { code?: string; message?: string; error?: string } | null;
-        const reason = details?.code
-          ? `${details.code}: ${details.message || details.error || "The server rejected the connection check."}`
-          : details?.error || details?.message || `Calendar check returned HTTP ${response.status}.`;
-        setStatus((current) => ({ ...current, loading: false, error: reason }));
+        const reason = [details?.code, details?.message || details?.error].filter(Boolean).join(": ")
+          || `Calendar check returned HTTP ${response.status}.`;
+        setStatus((current) => ({
+          ...current,
+          configured: true,
+          connected: true,
+          calendarAccess: false,
+          loading: false,
+          error: reason,
+        }));
         return;
       }
       const data = await response.json() as { configured: boolean; connected: boolean; calendarAccess?: boolean };
@@ -287,10 +291,20 @@ function GoogleServicesSection() {
         ],
         callbackURL: "/settings?google=connected",
         errorCallbackURL: "/settings?google=error",
+        disableRedirect: true,
       });
-      if (result.error) toast.error(result.error.message || "Google connection could not start.");
-    } catch {
-      toast.error("Google connection could not start. Check your OAuth setup.");
+      if (result.error) {
+        toast.error(result.error.message || "Google connection could not start.");
+        return;
+      }
+      const destination = result.data?.url;
+      if (destination) {
+        window.location.assign(destination);
+        return;
+      }
+      toast.error("Google did not return an authorization link. Check the OAuth configuration and try again.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Google connection could not start. Check your OAuth setup.");
     }
   }
 
@@ -332,34 +346,25 @@ function GoogleServicesSection() {
             Read and sync events across your accessible calendars, and create, update or delete events from Plan.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
-            {status.error ? (
-              <>
-                <Button size="sm" variant="outline" onClick={() => void refreshStatus()} disabled={status.loading || disconnecting}>
-                  Retry connection check
-                </Button>
-                <Button size="sm" variant="destructive" onClick={() => void disconnectGoogle()} disabled={disconnecting}>
-                  {disconnecting ? "Disconnecting…" : "Disconnect / reset Google connection"}
-                </Button>
-              </>
-            ) : !status.connected ? (
-              <Button size="sm" onClick={connectGoogle} disabled={status.loading || !status.configured}>
-                {status.configured ? "Connect Google Calendar" : "OAuth setup required"}
+            <Button size="sm" variant="outline" onClick={() => void refreshStatus()} disabled={status.loading || disconnecting}>
+              {status.loading ? "Checking…" : "Check connection"}
+            </Button>
+            <Button size="sm" onClick={() => void connectGoogle()} disabled={status.loading || (!status.configured && !status.error) || disconnecting}>
+              {!status.configured && !status.error ? "OAuth setup required" : status.connected ? "Reconnect / refresh permissions" : "Connect Google Calendar"}
+            </Button>
+            {status.connected && (
+              <Button size="sm" variant="ghost" onClick={() => void disconnectGoogle()} disabled={disconnecting}>
+                {disconnecting ? "Disconnecting…" : "Disconnect"}
               </Button>
-            ) : !status.calendarAccess ? (
-              <>
-                <Button size="sm" onClick={connectGoogle} disabled={status.loading}>Grant Calendar access</Button>
-                <Button size="sm" variant="ghost" onClick={disconnectGoogle}>Disconnect</Button>
-              </>
-            ) : (
-              <>
-                <Button size="sm" variant="outline" onClick={() => window.location.assign("/plan")}>Open Plan</Button>
-                <Button size="sm" variant="ghost" onClick={disconnectGoogle}>Disconnect</Button>
-              </>
+            )}
+            {status.connected && status.calendarAccess && (
+              <Button size="sm" variant="outline" onClick={() => window.location.assign("/plan")}>Open Plan</Button>
             )}
           </div>
-          {status.error && <p className="mt-3 text-[11px] text-coral">{status.error}</p>}
+          {status.error && <p role="alert" className="mt-3 rounded-lg bg-coral/10 px-3 py-2 text-[11px] text-coral">{status.error}</p>}
+          {!status.loading && !status.error && status.connected && status.calendarAccess && <p className="mt-3 text-[11px] text-emerald">Google account linked and Calendar API responded successfully. Open Plan and use “Sync today” to import today's events.</p>}
           {!status.error && !status.configured && <p className="mt-3 text-[11px] text-muted-foreground">Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Vercel before connecting.</p>}
-          {status.connected && !status.calendarAccess && <p className="mt-3 text-[11px] text-muted-foreground">Your Google account is linked, but the new all-calendar permissions are not granted. Reconnect and approve the updated access to continue.</p>}
+          {status.connected && !status.calendarAccess && <p className="mt-3 text-[11px] text-muted-foreground">Your Google account is linked, but Calendar permissions are missing. Choose “Reconnect / refresh permissions” and approve the requested access.</p>}
         </div>
 
         <div className="rounded-2xl border border-border/70 bg-background/55 p-4 opacity-80">
