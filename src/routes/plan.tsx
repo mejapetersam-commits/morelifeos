@@ -230,14 +230,21 @@ function GoogleCalendarPanel({
       // Commit only after every selected calendar and every page succeeded.
       // A failed request leaves the previous local calendar data untouched.
       setData((current) => {
-        let nextTasks = current.tasks.filter((task) => {
-          const link = task.calendarEvent;
-          return !(task.source === "google_calendar" && task.dueDate === today && link && selectedIds.has(link.calendarId));
-        });
+        let nextTasks = current.tasks;
+        const receivedEventKeys = new Set(downloaded.flatMap((batch) =>
+          batch.events.map((event) => `${batch.calendarId}/${event.id}`),
+        ));
         for (const batch of downloaded) {
           nextTasks = mergeGoogleEventsIntoTasks(nextTasks, batch.events, batch.calendarId, timezone)
             .filter((task) => task.source !== "google_calendar" || task.dueDate === today);
         }
+        // Remove only stale same-day events from calendars that completed sync.
+        // Matching existing tasks are merged first so local completion and notes survive.
+        nextTasks = nextTasks.filter((task) => {
+          const link = task.calendarEvent;
+          if (task.source !== "google_calendar" || task.dueDate !== today || !link || !selectedIds.has(link.calendarId)) return true;
+          return receivedEventKeys.has(`${link.calendarId}/${link.eventId}`);
+        });
         const nextSync = {
           ...(current.calendar.sync ?? emptyCalendarSyncState()),
           byCalendar: {},
